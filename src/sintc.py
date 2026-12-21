@@ -10,7 +10,7 @@ def g_trig(v, x, out, work):                                    #@L 2
     SI, NO = R.MODS['sint'], R.MODS['norm']
     t = K.N[v]
     if t[0] in (K.TAN, K.COT, K.TANH) and t[1] == x and len(R.STEPS) <= SI.MAXSTEPS - 6:
-        SI.prw(out, work, 'Trig identity' if t[0] != K.TANH else 'Hyperbolic identity', v,
+        SI.prw(out, work, mtext(0) if t[0] != K.TANH else mtext(1), v,
                SI.div(K.fn_(K.SIN, x), K.fn_(K.COS, x)) if t[0] == K.TAN else
                SI.div(K.fn_(K.COS, x), K.fn_(K.SIN, x)) if t[0] == K.COT else
                SI.div(K.fn_(K.SINH, x), K.fn_(K.COSH, x)), x)
@@ -18,7 +18,7 @@ def g_trig(v, x, out, work):                                    #@L 2
         return
     r = R.MODS['int'].recip(v, x)
     if r != v:
-        SI.prw(out, work, 'Trig identity', v, r, x)
+        SI.prw(out, work, mtext(0), v, r, x)
         yield True
         return
     pairs = t[2:] if t[0] == K.MUL else (v, K.ONE)
@@ -28,7 +28,7 @@ def g_trig(v, x, out, work):                                    #@L 2
             os, ot = K.N[sa][0], K.N[ta][0]
             if pa == K.ONE and pt == K.TWO and K.N[sa][1] == x and K.N[ta][1] == x and (
                     (os == K.SEC and ot == K.TAN) or (os == K.CSC and ot == K.COT)):
-                SI.prw(out, work, 'Pythagorean identity', v, K.add_([SI.pw(sa, K.num(3)), K.neg_(sa)]), x)
+                SI.prw(out, work, mtext(2), v, K.add_([SI.pw(sa, K.num(3)), K.neg_(sa)]), x)
                 yield True
                 return
     angle, cnt, ok = None, [0, 0], True
@@ -53,7 +53,7 @@ def g_trig(v, x, out, work):                                    #@L 2
                                  [(K.fn_(K.SIN if m & 1 else K.COS, K.mul_(K.num(k), [(angle, K.ONE)])), K.ONE)]))
         rw = K.add_(ts)
         if rw != v:
-            SI.prw(out, work, 'Power-reduction' if not (m & 1) and not (n & 1) else 'Trig identity', v, rw, x)
+            SI.prw(out, work, mtext(3) if not (m & 1) and not (n & 1) else mtext(0), v, rw, x)
             yield True
             return
     if len(pairs) == 2 and K.N[pairs[0]][0] in (K.TAN, K.COT, K.SEC, K.CSC) and K.N[pairs[0]][1] == x:
@@ -66,21 +66,21 @@ def g_trig(v, x, out, work):                                    #@L 2
                 ua, vb = (K.sym('u'), K.sym('v')) if x not in (K.sym('u'), K.sym('v')) else (K.sym('p'), K.sym('q'))
                 lhs, isc, sv = SI.call('integrate', (v, x)), SI.call('integrate', (b, x)), SI.mul(b, vp)
                 st2 = SI.mul(b, SI.pw(tn, K.TWO))
-                SI.add(out, 'Choose parts', K.UNDEF, SI.pair(ua, b, SI.call('diff', (vb, x)), SI.pw(b, K.TWO)))
-                SI.add(out, 'Differentiate and integrate', K.UNDEF, SI.pair(SI.call('diff', (ua, x)), sv, vb, vp))
-                SI.add(out, 'Integration by parts', lhs, K.add_([sv, K.neg_(SI.call('integrate', (st2, x)))]))
-                SI.add(out, 'Pythagorean identity', st2, K.add_([v, K.neg_(b)]))
-                SI.add(out, 'Substitute identity', lhs, K.add_([sv, K.neg_(lhs), isc]))
-                SI.add(out, 'Collect the integral', SI.mul(K.TWO, lhs), K.add_([sv, isc]))
+                SI.add(out, mtext(4), K.UNDEF, SI.pair(ua, b, SI.call('diff', (vb, x)), SI.pw(b, K.TWO)))
+                SI.add(out, mtext(5), K.UNDEF, SI.pair(SI.call('diff', (ua, x)), sv, vb, vp))
+                SI.add(out, mtext(6), lhs, K.add_([sv, K.neg_(SI.call('integrate', (st2, x)))]))
+                SI.add(out, mtext(2), st2, K.add_([v, K.neg_(b)]))
+                SI.add(out, mtext(7), lhs, K.add_([sv, K.neg_(lhs), isc]))
+                SI.add(out, mtext(8), SI.mul(K.TWO, lhs), K.add_([sv, isc]))
                 r0 = K.fn_(K.LN, K.fn_(K.ABS, K.add_([b, tn])))
                 r0 = K.neg_(r0) if op == K.CSC else r0
-                SI.add(out, 'Known integral', isc, r0)
-                SI.add(out, 'Solve for the integral', lhs, K.mul_(K.HALF, [(K.add_([sv, r0]), K.ONE)]))
+                SI.add(out, mtext(9), isc, r0)
+                SI.add(out, mtext(10), lhs, K.mul_(K.HALF, [(K.add_([sv, r0]), K.ONE)]))
                 yield True
                 return
             lo = SI.pw(b, K.num(n - 2))
             if op in (K.TAN, K.COT) and n <= 4:
-                SI.prw(out, work, 'Pythagorean identity', v,
+                SI.prw(out, work, mtext(2), v,
                        K.add_([SI.mul(lo, SI.pw(K.fn_(K.SEC if op == K.TAN else K.CSC, x), K.TWO)), K.neg_(lo)]), x)
                 yield True
                 return
@@ -93,7 +93,7 @@ def g_trig(v, x, out, work):                                    #@L 2
                     trm = K.mul_(sg, [(b, K.num(n - 2)), (K.fn_(K.TAN if op == K.SEC else K.COT, x), K.ONE),
                                       (K.num(n - 1), K.MONE)])
                     rem = K.mul_(K.num(n - 2, 0, n - 1), [(SI.call('integrate', (lo, x)), K.ONE)])
-                SI.add(out, 'Reduction formula', SI.call('integrate', (v, x)), K.add_([trm, rem]))
+                SI.add(out, mtext(11), SI.call('integrate', (v, x)), K.add_([trm, rem]))
                 work += ['I', lo, x, 0]
                 yield True
                 return
@@ -104,7 +104,7 @@ def g_trig(v, x, out, work):                                    #@L 2
                 if rw is not None and rw != v:
                     rw = NO.normal(rw, 1)
                     if K.N[rw][0] == K.ADD:
-                        SI.prw(out, work, 'Product-to-sum', v, rw, x)
+                        SI.prw(out, work, mtext(12), v, rw, x)
                         yield True
                         return
                 break
@@ -169,7 +169,7 @@ def g_rad(v, x, used, out, work):                               #@L 2
                  (K.fn_(K.SEC, w), SI.mul(K.fn_(K.SEC, w), K.fn_(K.TAN, w)), K.fn_(K.TAN, w)))
             sub, dx, sr = SI.mul(rr, fn[0]), SI.mul(rr, fn[1]), SI.mul(sc, fn[2])
             qw = NO.normal(SI.mul(SI.mul(A.subst(other, x, sub), SI.pw(sr, K.num(p[1]))), dx))
-            yield ('rad', 1, w, sub, 0, qw, ('Trig substitution', K.UNDEF, SI.pair(x, sub, SI.call('diff', (x, w)), dx)))
+            yield ('rad', 1, w, sub, 0, qw, (mtext(13), K.UNDEF, SI.pair(x, sub, SI.call('diff', (x, w)), dx)))
             return
     hyp, ang, funcs = [], None, []
     for n in A.postorder(v):
@@ -205,6 +205,15 @@ def g_rad(v, x, used, out, work):                               #@L 2
         if K.free_of(q, x):
             u = K.fn_(K.TAN, K.mul_(K.HALF, [(ang, K.ONE)]))
             q = NO.normal(K.mul_(K.TWO, [(q, K.ONE), (ab[0], K.MONE), (den, K.MONE)]))
-            yield ('rad', 0, w, u, 0, q, ('Half-angle substitution', w, u))
+            yield ('rad', 0, w, u, 0, q, (mtext(14), w, u))
             return
     yield False
+
+
+def mtext(k):                                                   #@L 7
+    """Message k of g_rad and g_trig, from one packed string: in MicroPython 1.12 each string
+    literal is a str object of its own, with its own copy at every use."""
+    return ('Trig identity|Hyperbolic identity|Pythagorean identity|Power-reduction|Choose parts|'
+            'Differentiate and integrate|Integration by parts|Substitute identity|'
+            'Collect the integral|Known integral|Solve for the integral|Reduction formula|'
+            'Product-to-sum|Trig substitution|Half-angle substitution').split('|')[k]

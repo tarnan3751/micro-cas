@@ -90,11 +90,11 @@ def g_walk(args, ctx):                                          #@L 2
     if not t or not out:
         raise K.CasError(R.M_NOSTEPS)
     if ctx[P.X_APPROX]:                 # a decimal in the input: exact lines, written with it
-        t = 'Approximate' if t == 'Simplify' else t
+        t = mtext(0) if t == 'Simplify' else t
         for j in range(len(out)):
             if not S[(j >> 1) + 1]:
                 out[j] = P.approx(out[j])           # a check: the answer is a decimal
-            elif S[(j >> 1) + 1] != 'Quadratic formula':
+            elif S[(j >> 1) + 1] != mtext(1):
                 out[j] = dec(out[j])
         lhs = dec(lhs)
     add(out, t, lhs, K.UNDEF)
@@ -128,13 +128,13 @@ def g_solve(args, ctx, out):                                    #@L 2
         x = v[0] if len(v) == 1 else K.sym('x')
     ctx[P.X_MV] = x
     if 'diff(' in R.HIST[R.FORMINDEX][0] and t[0] == K.EQ:      # solve(diff(f,x)=0,x): what it solves
-        add(out, 'Work out the derivative', t[1], t[2])
+        add(out, mtext(7), t[1], t[2])
     if kernels(f, x):                   # one exponential or logarithm: inverse operations
         t = yield R.need('exp').g_solve(t[1] if t[0] == K.EQ else e, t[2] if t[0] == K.EQ else K.ZERO, x, ctx, out)
         yield t
         return
     if t[0] == K.EQ and t[2] != K.ZERO:
-        add(out, 'Move all terms to one side', f, K.ZERO)
+        add(out, mtext(8), f, K.ZERO)
     n = R.MODS['norm'].normal(f)
     t = K.N[n]
     if t[0] == K.MUL:                   # k*N/D = 0 is N = 0
@@ -148,7 +148,7 @@ def g_solve(args, ctx, out):                                    #@L 2
                 top.append((t[j], t[j + 1]))
         n = K.mul_(K.ONE, top)
         if den:
-            add(out, 'Multiply by the denominator', n, K.ZERO)
+            add(out, mtext(11), n, K.ZERO)
         else:                           # no denominator: the equation keeps its coefficients
             n = f
     n = R.MODS['norm'].normal(n, 1)
@@ -158,9 +158,9 @@ def g_solve(args, ctx, out):                                    #@L 2
         if ab is None:
             yield None
             return
-        add(out, 'Isolate the variable term', K.mul_(K.ONE, [(ab[0], K.ONE), (x, K.ONE)]),
+        add(out, mtext(9), K.mul_(K.ONE, [(ab[0], K.ONE), (x, K.ONE)]),
                K.neg_(ab[1]))
-        yield 'Answer' if ab[0] == K.ONE else 'Divide both sides'
+        yield 'Answer' if ab[0] == K.ONE else mtext(12)
         return
     if d < 2:
         yield None
@@ -180,14 +180,14 @@ def g_solve(args, ctx, out):                                    #@L 2
         for b in bases if d > 2 else ():     # a cubic or higher: one rational root first
             ab = A.linear(b, x)
             if ab is not None and ab[0] != K.ZERO:
-                add(out, 'Rational root test', x, K.neg_(K.mul_(K.ONE, [(ab[1], K.ONE), (ab[0], K.MONE)])))
+                add(out, mtext(14), x, K.neg_(K.mul_(K.ONE, [(ab[1], K.ONE), (ab[0], K.MONE)])))
                 NO = R.MODS['norm']
-                add(out, 'Divide by the factor', n, mul(b, NO.normal(NO.normal(K.mul_(K.ONE, [(n, K.ONE), (b, K.MONE)])), 1)))
+                add(out, mtext(15), n, mul(b, NO.normal(NO.normal(K.mul_(K.ONE, [(n, K.ONE), (b, K.MONE)])), 1)))
                 break
         add(out, 'Factor', n, fa)
         for b in bases[:6]:
-            add(out, 'A factor is zero', b, K.ZERO)
-        yield 'Solve each equation'
+            add(out, mtext(13), b, K.ZERO)
+        yield mtext(10)
         return
     q = A.quadratic(n, x) if d == 2 else None
     if q is None:
@@ -195,14 +195,24 @@ def g_solve(args, ctx, out):                                    #@L 2
         return
     # the formula in the letters a, b, c, then with the equation's numbers
     a, b, c = K.sym('a'), K.sym('b'), K.sym('c')
-    add(out, 'Standard form', n, K.ZERO)
-    add(out, 'Read off a, b, c', K.UNDEF, K.mk((K.LST, K.mk((K.EQ, a, q[0])),
+    add(out, mtext(2), n, K.ZERO)
+    add(out, mtext(3), K.UNDEF, K.mk((K.LST, K.mk((K.EQ, a, q[0])),
                                                  K.mk((K.EQ, b, q[1])), K.mk((K.EQ, c, q[2])))))
     t = disc(a, b, c)
-    add(out, 'Quadratic formula', x, root(a, b, t, K.ONE))
+    add(out, mtext(1), x, root(a, b, t, K.ONE))
     a, b, c = q
     d = disc(a, b, c)
-    add(out, 'Discriminant', t, d)
-    add(out, 'With these numbers', x, root(a, b, d, K.ONE))
-    add(out, 'And with the other sign', x, root(a, b, d, K.MONE))
+    add(out, mtext(4), t, d)
+    add(out, mtext(5), x, root(a, b, d, K.ONE))
+    add(out, mtext(6), x, root(a, b, d, K.MONE))
     yield 'Simplify'
+
+
+def mtext(k):                                                   #@L 7
+    """Message k of g_solve and g_walk, from one packed string: in MicroPython 1.12 each string
+    literal is a str object of its own, with its own copy at every use."""
+    return ('Approximate|Quadratic formula|Standard form|Read off a, b, c|Discriminant|'
+            'With these numbers|And with the other sign|Work out the derivative|'
+            'Move all terms to one side|Isolate the variable term|Solve each equation|'
+            'Multiply by the denominator|Divide both sides|A factor is zero|Rational root test|'
+            'Divide by the factor').split('|')[k]

@@ -9,29 +9,25 @@ import parse as P
 import run as R
 
 
-# The step titles of the walk, one packed string read by add and tname: in MicroPython 1.12 each
-# string literal is a str object of its own, with its own copy at every use.
-TITLES = ('Use the initial condition|Solve for %s|Put %s back in|Isolate the %s term|'
-          'Answer|Square root, %s>0|Square root, %s<0|Use the other condition|'
-          'Isolate the logarithm|Exponentiate|Sign from the condition: |'
-          'Signs from the condition|Multiply by the denominator|Isolate the exponential|'
-          'Take logarithms|Approximate|Simplify|Standard form|Integrating factor|'
-          'Multiply by the factor|Integrate both sides|Divide, C1: any constant|'
-          'Divide by the factor|Factor the right side|Undo the derivative|'
-          'Rate at the condition|The rate is 0: y is constant|Separate variables|'
-          'Set up partial fractions|Solve for the coefficients|Partial fractions|'
-          'Combine the logarithms|Write %s for the constant|Constant solutions|'
-          'Answer, C1: any constant|Solve for the derivative')
-
-
 def add(out, title, a, b):                                      #@L 4
-    R.STEPS.append(TITLES.split('|')[title] if type(title) is int else title)
+    R.STEPS.append(tname(title) if type(title) is int else title)
     out += [a, b]
 
 
-def tname(k):                                                   #@L 3
-    """Step title k of TITLES."""
-    return TITLES.split('|')[k]
+def tname(k):                                                   #@L 5
+    """Step title k of the walk (sodeb, sodec), from one packed string: in MicroPython 1.12
+    each string literal is a str object of its own, with its own copy at every use."""
+    return ('Use the initial condition|Solve for %s|Put %s back in|Isolate the %s term|'
+            'Answer|Square root, %s>0|Square root, %s<0|Use the other condition|'
+            'Isolate the logarithm|Exponentiate|Sign from the condition: |'
+            'Signs from the condition|Multiply by the denominator|Isolate the exponential|'
+            'Take logarithms|Approximate|Simplify|Standard form|Integrating factor|'
+            'Multiply by the factor|Integrate both sides|Divide, C1: any constant|'
+            'Divide by the factor|Factor the right side|Undo the derivative|'
+            'Rate at the condition|The rate is 0: y is constant|Separate variables|'
+            'Set up partial fractions|Solve for the coefficients|Partial fractions|'
+            'Combine the logarithms|Write %s for the constant|Constant solutions|'
+            'Answer, C1: any constant|Solve for the derivative').split('|')[k]
 
 
 def stop():                                                     #@L 4
