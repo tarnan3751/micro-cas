@@ -64,6 +64,9 @@ def _module_value(node, aliases):
     if isinstance(node, ast.Subscript):
         value = node.value
         return isinstance(value, ast.Attribute) and value.attr == 'MODS' and _module_value(value.value, aliases)
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and \
+            ('attr', node.value.id, node.attr) in aliases:
+        return True                 # a global of a module that only holds modules
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and \
             node.func.id == '__import__' and len(node.args) == 1 and not node.keywords:
         # A soft/view/aux pack reached as __import__('PACK').name (build/packs.py).
@@ -267,6 +270,10 @@ def make_mapping(sources, reserved=(), local_names=False, seeds=None, closed=Non
     # attribute into the receiving module, including its initial None placeholder.
     given = seeds or {}
     seeds = {name: set(given.get(name, ())) for name in sources}
+    # A module's global that always holds a project module (ui.R = __import__('CASK2')) is a
+    # module value when read as an attribute of that module elsewhere (R = CASUI.R).
+    for name, extra in _held_attributes(trees).items():
+        seeds[name].update(extra)
     for tree in trees.values():
         aliases, imports = _aliases(tree, set(sources))
         owners = {}
@@ -415,11 +422,65 @@ def _module_names(tree, modules):
                     found.add(v.args[0].value)
                 elif isinstance(v, ast.Name) and v.id in out:
                     found.add(out[v.id])
+                elif isinstance(v, ast.Name) and v.id == name:
+                    continue                # P = P keeps whatever P holds
                 else:
                     found.add(None)
             if len(found) == 1 and None not in found:
                 out[name] = found.pop()
                 changed = True
+    return out
+
+
+def _held_attributes(trees):
+    """{module: {('attr', alias, name)}}: alias.name in module is a module value, because
+    alias always is project module Q and Q's global name only ever holds a project module
+    (as _module_names proves) and no code stores anything else into Q.name."""
+    modules = set(trees)
+    names = dict((m, _module_names(t, modules)) for m, t in trees.items())
+    held = {}
+    for m, tree in trees.items():
+        top = set()
+        for node in tree.body:
+            for leaf in ast.walk(node) if isinstance(node, (ast.Assign, ast.Import)) else ():
+                if isinstance(leaf, ast.Name) and isinstance(leaf.ctx, ast.Store):
+                    top.add(leaf.id)
+                elif isinstance(leaf, ast.alias):
+                    top.add(leaf.asname or leaf.name)
+        held[m] = {n for n in names[m] if n in top}
+    spoiled = set()
+    for m, tree in trees.items():
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete, ast.For,
+                                 ast.With, ast.comprehension)):
+                targets = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else \
+                    [node.target] if not isinstance(node, ast.With) else \
+                    [i.optional_vars for i in node.items if i.optional_vars is not None]
+                value = node.value if isinstance(node, ast.Assign) else None
+                for t in targets:
+                    for leaf in ast.walk(t):
+                        if not isinstance(leaf, ast.Attribute) or \
+                                not isinstance(leaf.ctx, (ast.Store, ast.Del)):
+                            continue
+                        ok = leaf is t and value is not None and (
+                            isinstance(value, ast.Constant) and value.value is None or
+                            _receiver(value, names[m]) is not None or
+                            isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and
+                            value.func.id == '__import__' and len(value.args) == 1 and
+                            isinstance(value.args[0], ast.Constant) and
+                            value.args[0].value in modules)
+                        if not ok:
+                            spoiled.add(leaf.attr)
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and \
+                    node.func.id in ('setattr', 'delattr'):
+                if len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
+                    spoiled.add(node.args[1].value)
+    out = {}
+    for m in trees:
+        for alias, q in names[m].items():
+            if isinstance(alias, str):
+                for a in held.get(q, ()) - spoiled:
+                    out.setdefault(m, set()).add(('attr', alias, a))
     return out
 
 
