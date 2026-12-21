@@ -64,6 +64,11 @@ def _module_value(node, aliases):
     if isinstance(node, ast.Subscript):
         value = node.value
         return isinstance(value, ast.Attribute) and value.attr == 'MODS' and _module_value(value.value, aliases)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and \
+            node.func.id == '__import__' and len(node.args) == 1 and not node.keywords:
+        # A soft/view/aux pack reached as __import__('PACK').name (build/packs.py).
+        arg = node.args[0]
+        return isinstance(arg, ast.Constant) and ('__import__', arg.value) in aliases
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
         value = node.func.value
         if node.func.attr == 'need':
@@ -74,7 +79,8 @@ def _module_value(node, aliases):
 
 
 def _aliases(tree, modules, seeds=()):
-    aliases = set(seeds)
+    # ('__import__', name) entries mark the project modules __import__ may return.
+    aliases = set(seeds) | {('__import__', name) for name in modules}
     imports = set()
     stores = {}
     for node in ast.walk(tree):
@@ -94,6 +100,18 @@ def _aliases(tree, modules, seeds=()):
             for target in targets:
                 if isinstance(target, ast.Name):
                     stores.setdefault(target.id, []).append(node.value)
+                elif isinstance(target, (ast.Tuple, ast.List)):
+                    # a, b = (x, y) stores x in a and y in b; any other value is unknown.
+                    value = node.value
+                    pair = isinstance(value, (ast.Tuple, ast.List)) and \
+                        len(value.elts) == len(target.elts) and \
+                        not any(isinstance(e, ast.Starred) for e in target.elts + value.elts)
+                    for i, elt in enumerate(target.elts):
+                        for leaf in ast.walk(elt):
+                            if isinstance(leaf, ast.Name) and isinstance(leaf.ctx, ast.Store):
+                                known = pair and leaf is elt
+                                stores.setdefault(leaf.id, []).append(
+                                    value.elts[i] if known else ast.Name(id='_unknown_unpack'))
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             # A module alias shadowed by a parameter is no longer proven module-valued.
             args = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
@@ -215,8 +233,20 @@ def _clears_every_name(call, parents):
     return False
 
 
-def make_mapping(sources, reserved=(), local_names=False, seeds=None):
-    """Return a stable old-name -> new-name dict; keys in sources are import module names."""
+def _str_literals(source):
+    return {n.value for n in ast.walk(ast.parse(source))
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+
+
+def make_mapping(sources, reserved=(), local_names=False, seeds=None, closed=None, pairs=False):
+    """Return a stable old-name -> new-name dict; keys in sources are import module names.
+
+    closed: None, or the extra sources (entry, probes) that complete a closed program. With a
+    closed program, a computed upper-case lookup (rules.rset: getattr(m, name.upper())) can only
+    name the upper case of a string literal that the program spells, as build/packs.py already
+    assumes; only those upper-case names are reserved instead of every upper-case name.
+    pairs: also list renamable two-character names, mapped to themselves; coalesce_mapping
+    moves them onto a spelling the program already uses, or drops them."""
     trees = {name: ast.parse(source, filename=name) for name, source in sources.items()}
     candidates = set()
     for tree in trees.values():
@@ -286,9 +316,15 @@ def make_mapping(sources, reserved=(), local_names=False, seeds=None):
                         blocked.update(candidates)
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ('eval', 'exec', 'globals', 'locals'):
                 blocked.update(candidates)
-    if computed_upper:
+    if computed_upper and closed is not None:
+        said = set()
+        for text in list(sources.values()) + list(closed):
+            said.update(v.upper() for v in _str_literals(text))
+        blocked.update(name for name in candidates if name.isupper() and name in said)
+    elif computed_upper:
         blocked.update(name for name in candidates if name.isupper())
-    eligible = [name for name in candidates if name not in blocked and len(name) > 2 and
+    eligible = [name for name in candidates if name not in blocked and
+                len(name) > (1 if pairs else 2) and
                 name.isascii() and name.isidentifier() and not name.startswith('__')]
     eligible.sort(key=lambda name: (-(len(name) - 2) * counts.get(name, 0), name))
     mapping = {}
@@ -297,6 +333,9 @@ def make_mapping(sources, reserved=(), local_names=False, seeds=None):
         short = next(shorts)
         while short in used:
             short = next(shorts)
+        if len(name) == 2:
+            mapping[name] = name
+            continue
         if len(short) < len(name):
             mapping[name] = short
             used.add(short)
@@ -320,6 +359,81 @@ def _lexical_names(source):
     return names
 
 
+def _module_names(tree, modules):
+    """{name: module} for the names of tree that always hold one project module: an import
+    (import M, import M as X), X = __import__('M') or X = Y of such a name; None is allowed.
+    A name with any other store, or stores of two modules, is left out."""
+    stores = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                stores.setdefault(a.asname or a.name.split('.')[0], []).append(
+                    ('module', a.name) if a.name in modules else None)
+        elif isinstance(node, ast.ImportFrom):
+            for a in node.names:
+                stores.setdefault(a.asname or a.name, []).append(None)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            if not isinstance(node, ast.Lambda):
+                stores.setdefault(node.name, []).append(None)
+            args = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+            for a in args + [x for x in (node.args.vararg, node.args.kwarg) if x]:
+                stores.setdefault(a.arg, []).append(None)
+        elif isinstance(node, ast.ClassDef):
+            stores.setdefault(node.name, []).append(None)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            stores.setdefault(node.name, []).append(None)
+        elif isinstance(node, ast.Assign) and len(node.targets) >= 1 and all(
+                isinstance(t, ast.Name) for t in node.targets):
+            for t in node.targets:
+                stores.setdefault(t.id, []).append(node.value)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            # any other binding (for, with, unpacking, augmented, del): unknown value
+            stores.setdefault(node.id, []).append(None)
+    # Plain Name targets of the Assign above were also visited as Store names: drop those.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and all(isinstance(t, ast.Name) for t in node.targets):
+            for t in node.targets:
+                stores[t.id].remove(None)
+    out = {}
+    changed = True
+    while changed:
+        changed = False
+        for name, values in stores.items():
+            if name in out:
+                continue
+            found = set()
+            for v in values:
+                if v is None:
+                    found.add(None)
+                elif isinstance(v, tuple):
+                    found.add(v[1])
+                elif isinstance(v, ast.Constant) and v.value is None:
+                    continue
+                elif isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and \
+                        v.func.id == '__import__' and len(v.args) == 1 and not v.keywords and \
+                        isinstance(v.args[0], ast.Constant) and v.args[0].value in modules:
+                    found.add(v.args[0].value)
+                elif isinstance(v, ast.Name) and v.id in out:
+                    found.add(out[v.id])
+                else:
+                    found.add(None)
+            if len(found) == 1 and None not in found:
+                out[name] = found.pop()
+                changed = True
+    return out
+
+
+def _receiver(node, held):
+    """The project module an attribute receiver always is, or None if unknown."""
+    if isinstance(node, ast.Name):
+        return held.get(node.id)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and \
+            node.func.id == '__import__' and len(node.args) == 1 and \
+            isinstance(node.args[0], ast.Constant):
+        return held.get(('__import__', node.args[0].value))
+    return None
+
+
 def coalesce_mapping(sources, mapping, extra_sources=(), reserved=()):
     """Reuse fresh spellings only for names that never share a module's scopes.
 
@@ -333,22 +447,46 @@ def coalesce_mapping(sources, mapping, extra_sources=(), reserved=()):
     extra_sources = tuple(extra_sources)
     unavailable = _native_names() | set(reserved)
     written = set()
+    into = {}               # module -> names written into it through a known receiver
+    lexical = {}
     for source in list(sources.values()) + list(extra_sources):
         for token in tokenize.generate_tokens(io.StringIO(source).readline):
             if token.type == tokenize.NAME:
                 unavailable.add(token.string)
-        for node in ast.walk(ast.parse(source)):
+        tree = ast.parse(source)
+        held = _module_names(tree, set(sources))
+        held.update((('__import__', m), m) for m in sources)
+        for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.isidentifier():
                 unavailable.add(node.value)
             elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
-                written.add(node.attr)
+                owner = _receiver(node.value, held)
+                if owner is None:
+                    written.add(node.attr)
+                else:
+                    into.setdefault(owner, set()).add(node.attr)
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in REFLECT:
                 if len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
-                    written.add(node.args[1].value)
+                    owner = _receiver(node.args[0], held)
+                    if owner is None or node.func.id in ('getattr', 'hasattr'):
+                        written.add(node.args[1].value)
+                    else:
+                        into.setdefault(owner, set()).add(node.args[1].value)
         names = _lexical_names(source) & mapping.keys()
         for name in names:
             conflicts[name].update(names - {name})
-    # Writes can introduce a receiver binding absent from its own source. Keep
+    for module, source in sources.items():
+        lexical[module] = _lexical_names(source) & mapping.keys()
+    # A write into a known module binds the name in that module's namespace: it must differ
+    # from that module's own names and from the other names written into it.
+    for module, names in sorted(into.items()):
+        names = names & mapping.keys()
+        space = lexical[module] | names
+        for name in names:
+            conflicts[name].update(space - {name})
+            for other in space - {name}:
+                conflicts[other].add(name)
+    # Writes through a receiver this pass cannot name can introduce a binding anywhere. Keep
     # these spellings unique without assuming that every module alias is static.
     for name in written & mapping.keys():
         conflicts[name].update(mapping.keys() - {name})
@@ -357,9 +495,15 @@ def coalesce_mapping(sources, mapping, extra_sources=(), reserved=()):
     targets = []
     fresh = _short_names()
     result = {}
-    for name in sorted(mapping, key=lambda name: (-len(conflicts[name]), name)):
+    # Two-character names (make_mapping pairs) come last and only take a spelling that is
+    # already a target: they never shorten, they only share a pooled name or stay as they are.
+    for name in sorted(mapping, key=lambda name: (len(name) <= 2, -len(conflicts[name]), name)):
         used = {result[other] for other in conflicts[name] if other in result}
         target = next((target for target in targets if target not in used), None)
+        if len(name) <= 2:
+            if target is not None and len(target) <= len(name):
+                result[name] = target
+            continue
         if target is None:
             target = next(fresh)
             while target in unavailable:
@@ -408,11 +552,15 @@ def transform(source, mapping, allow_reuse=False):
 
 
 def shrink_sources(sources, reserved=(), reuse=False, extra_sources=(), local_names=False,
-                   seeds=None):
+                   seeds=None, closed=False, pairs=False):
     """Return ({module: transformed source}, mapping), deterministic across dict order.
-    seeds: {module: names} that hold a project module at run time (e.g. parse.SESS)."""
-    mapping = make_mapping(sources, reserved, local_names, seeds)
+    seeds: {module: names} that hold a project module at run time (e.g. parse.SESS).
+    closed: sources plus extra_sources are the whole program (see make_mapping)."""
     extra_sources = tuple(extra_sources)
+    if pairs and not reuse:
+        raise ShrinkError('pairs needs reuse')
+    mapping = make_mapping(sources, reserved, local_names, seeds,
+                           extra_sources if closed else None, pairs)
     # Entry/probe text is transformed with the same map later. Its user-facing
     # strings are not reflection metadata and must never become identifiers.
     for source in extra_sources:
