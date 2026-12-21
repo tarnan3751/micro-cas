@@ -28,14 +28,14 @@ def g_end(x, y, conds, out, ex, g, h, F, G, k, u, V, w):       #@L 2
     else:
         c = A.subst(F, y, b)
         j = A.subst(F, y, SQ.typed(b))
-    SQ.add(out, 'Use the initial condition', j, K.add_([A.subst(G, x, SQ.typed(a)), C]))
+    SQ.add(out, 0, j, K.add_([A.subst(G, x, SQ.typed(a)), C]))
     c = SQ.sub(c, A.subst(G, x, a))
     SQ.real(c)
-    SQ.add(out, 'Solve for %s' % name, C, c)
+    SQ.add(out, SQ.tname(1) % name, C, c)
     if h == K.ONE and len(conds) < 3:
-        yield 'Put %s back in' % name
+        yield SQ.tname(2) % name
         return
-    SQ.add(out, 'Put %s back in' % name, F, K.add_([G, c]))
+    SQ.add(out, SQ.tname(2) % name, F, K.add_([G, c]))
     ki = SQ.mul(K.ONE, k, K.MONE)
     name = K.N[y][1]
     j = None                                    # the letter that a second condition fixes
@@ -56,33 +56,33 @@ def g_end(x, y, conds, out, ex, g, h, F, G, k, u, V, w):       #@L 2
         c = K.add_([G, c])
         if v != F and t[0] != K.ADD:
             F, c = v, SQ.times(c, ki)
-            SQ.add(out, 'Isolate the %s term' % name, F, c)
-        v = 'Solve for %s' % name if ex > 0 else 'Answer'
+            SQ.add(out, SQ.tname(3) % name, F, c)
+        v = SQ.tname(1) % name if ex > 0 else SQ.tname(4)
         if ex > 0 and t[0] == K.MUL and len(t) == 4 and t[2] == y and t[3] == K.TWO:
             i = yield SQ.g_sign(b)
             if i:
-                v = ('Square root, %s>0' if i > 0 else 'Square root, %s<0') % name
+                v = SQ.tname(5 if i > 0 else 6) % name
         if j:
-            SQ.add(out, 'Use the other condition', A.subst(F, y, SQ.typed(conds[3])), A.subst(c, x, SQ.typed(conds[2])))
+            SQ.add(out, 7, A.subst(F, y, SQ.typed(conds[3])), A.subst(c, x, SQ.typed(conds[2])))
             F = A.subst(SQ.sub(F, c), (x, y), tuple(conds[2:]))
     else:
         if k != K.ONE:
-            SQ.add(out, 'Isolate the logarithm', SQ.left(K.ONE, V),
+            SQ.add(out, 8, SQ.left(K.ONE, V),
                 SQ.times(K.add_([G, c]), ki))
         G = SQ.times(G, ki)
         v = SQ.expo(G, 1)
-        SQ.add(out, 'Exponentiate', K.fn_(K.ABS, V),
+        SQ.add(out, 9, K.fn_(K.ABS, V),
             SQ.mul(SQ.mul(K.fn_(K.ABS, e), A.subst(v, x, a), K.MONE), v))
         t = SQ.expo(G, 0)
-        i = ('Sign from the condition: ' + '+-'[i < 0] if i and t == v else
-             'Signs from the condition')
+        i = (SQ.tname(10) + '+-'[i < 0] if i and t == v else
+             SQ.tname(11))
         v = SQ.mul(SQ.mul(e, A.subst(t, x, a), K.MONE), t)
         if u == y and not j and ex > 0:
             yield i
             return
         SQ.add(out, i, V if w else u, v)
         if w:
-            SQ.add(out, 'Multiply by the denominator', p, SQ.times(q, v))
+            SQ.add(out, 12, p, SQ.times(q, v))
             i = SQ.mul(K.ONE, v, K.MONE)           # (b2-b1/v)/(a1/v-a2), without the fractions
             v = K.neg_(SQ.mul(K.ONE, a2, K.MONE))  # of numbers: 300/(97*e^(-x/5)+3)
             t = SQ.mul(SQ.mul(a1, v), i)
@@ -94,30 +94,30 @@ def g_end(x, y, conds, out, ex, g, h, F, G, k, u, V, w):       #@L 2
         else:
             v = None
         if v and u != y and (j or ex < 1):
-            SQ.add(out, 'Solve for %s' % name, y, v)
+            SQ.add(out, SQ.tname(1) % name, y, v)
         if j:
             if not v:
                 SQ.stop()
             c, b = conds[2:]
-            SQ.add(out, 'Use the other condition', b, A.subst(v, x, c))
+            SQ.add(out, 7, b, A.subst(v, x, c))
             v = NO.normal(SQ.mul(A.subst(u, y, b), e, K.MONE))
             if (yield SQ.g_sign(v)) < 1:
                 SQ.stop()
             F = NO.normal(SQ.sub(A.subst(G, x, c), A.subst(G, x, a)))
-            SQ.add(out, 'Isolate the exponential', K.mul_(K.ONE, [(K.E, F)]), v)
+            SQ.add(out, 13, K.mul_(K.ONE, [(K.E, F)]), v)
             v = SQ.ln(v)
-            SQ.add(out, 'Take logarithms', F, v)
+            SQ.add(out, 14, F, v)
             F = K.add_([F, K.neg_(v)])
-        v = 'Solve for %s' % name if ex > 0 else 'Answer'
+        v = SQ.tname(1) % name if ex > 0 else SQ.tname(4)
     if j:
         n = A.linear(NO.normal(F), j)
         if n is None or n[0] == K.ZERO:
             SQ.stop()
         name = K.N[j][1]
-        SQ.add(out, 'Solve for %s' % name, j, K.neg_(SQ.mul(n[1], n[0], K.MONE)))
-        v = 'Put %s back in' % name
+        SQ.add(out, SQ.tname(1) % name, j, K.neg_(SQ.mul(n[1], n[0], K.MONE)))
+        v = SQ.tname(2) % name
         t = R.HIST[R.FORMINDEX]                 # k as the answer has it: ln(2) for -ln(1/4)/2
         t = (t[5][0][1] if t[5] else t[1]).split(',' + name + '=')
         if t[1:]:                               # (printer.steps leaves out the same line again)
-            SQ.add(out, 'Approximate' if '.' in t[1] else 'Simplify', j, K.sym(t[1]))
+            SQ.add(out, 15 if '.' in t[1] else 16, j, K.sym(t[1]))
     yield v

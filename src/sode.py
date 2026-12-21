@@ -9,9 +9,29 @@ import parse as P
 import run as R
 
 
+# The step titles of the walk, one packed string read by add and tname: in MicroPython 1.12 each
+# string literal is a str object of its own, with its own copy at every use.
+TITLES = ('Use the initial condition|Solve for %s|Put %s back in|Isolate the %s term|'
+          'Answer|Square root, %s>0|Square root, %s<0|Use the other condition|'
+          'Isolate the logarithm|Exponentiate|Sign from the condition: |'
+          'Signs from the condition|Multiply by the denominator|Isolate the exponential|'
+          'Take logarithms|Approximate|Simplify|Standard form|Integrating factor|'
+          'Multiply by the factor|Integrate both sides|Divide, C1: any constant|'
+          'Divide by the factor|Factor the right side|Undo the derivative|'
+          'Rate at the condition|The rate is 0: y is constant|Separate variables|'
+          'Set up partial fractions|Solve for the coefficients|Partial fractions|'
+          'Combine the logarithms|Write %s for the constant|Constant solutions|'
+          'Answer, C1: any constant|Solve for the derivative')
+
+
 def add(out, title, a, b):                                      #@L 4
-    R.STEPS.append(title)
+    R.STEPS.append(TITLES.split('|')[title] if type(title) is int else title)
     out += [a, b]
+
+
+def tname(k):                                                   #@L 3
+    """Step title k of TITLES."""
+    return TITLES.split('|')[k]
 
 
 def stop():                                                     #@L 4
@@ -201,7 +221,7 @@ def g_walk(args, ctx):                                          #@L 2
         if t is None or t[0] == K.ZERO:
             stop()
         g = NO.normal(K.neg_(mul(t[1], t[0], K.MONE)))
-        add(out, 'Solve for the derivative', yp, g)
+        add(out, 35, yp, g)
     n = K.N[y][1] + '='                         # 1: an explicit answer; -1: more than one, the
     t = s.split(',' + n)                        # last a constant (not the two signs of a root)
     n = 0 if t[1:] and 'C1' in t[-1] else -1 if t[1:] else 1 if s.startswith(n) else 0
