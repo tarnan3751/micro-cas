@@ -66,7 +66,7 @@ def g_solve(args, ctx):                                         #@L 2
     S = R.MODS['solved'].SEARCH
     S[0] = 0
     if t[0] == K.LST or (vt is not None and vt[0] == K.LST):
-        r = yield R.MODS['solvec'].g_sys(e, v, md)
+        r = yield R.need('system').g_sys(e, v, md)
         if S[0] & 6:
             if r is not None and r != K.TRUE and len(K.N[r]) == 1:
                 raise K.CasSoft('No root found in one period')

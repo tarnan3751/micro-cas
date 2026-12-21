@@ -326,12 +326,14 @@ def test_manifest_is_consistent_with_the_design_and_the_lint_map():
     for mod in rows:
         assert lint.alias_for(mod) is not None
     # parts (DESIGN 4.3)
-    for src in ('rulesb', 'polyb', 'polyc', 'normb', 'factorb', 'solveb', 'solvec', 'seriesb',
-                'limitb', 'limitc', 'integ2b', 'integ3b', 'integ3c', 'defintb', 'sumsb', 'odeb', 'odec',
+    for src in ('rulesb', 'polyb', 'polyc', 'normb', 'factorb', 'solveb', 'seriesb',
+                'limitb', 'integ2b', 'integ3b', 'integ3c', 'defintb', 'sumsb', 'odeb', 'odec',
                 'menub', 'catalogb'):
         assert rows[src][2] in ('L', 'U')
     assert rows['node'][1] == 'CVNODE' and rows['integ2b'][1] == 'CVINT2B'
-    assert rows['solvec'][1] == 'CVSOLVEC'
+    assert rows['solveb'][1] == 'CVSOLVEB'
+    # systems and the growth tests of limits are families of their own (one pack each)
+    assert rows['system'][1] == 'CVSYS' and man.PACKS and 'growth' not in man.PARTS['lim']
     # the runtime keys agree with FRAMELINT's
     assert man.KEYS == framelint.KEYS
     # families (DESIGN 4.3, 15.1; docs/notes/FASTBOOT.md): one family per archive pack

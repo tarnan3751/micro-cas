@@ -82,11 +82,11 @@ def g_one(f, x, a, side):                                      #@L 2
     for rewrite in range(MAXREWRITE + 1):
         result = yield R.MODS['limb'].g_fast(f, x, a, side)
         if result is None:
-            result = yield R.MODS['limc'].g_growth(f, x, a, side)
+            result = yield R.need('growth').g_growth(f, x, a, side)
         if result is None:
-            result = yield R.MODS['limc'].g_osc(f, x, a, side)
+            result = yield R.need('growth').g_osc(f, x, a, side)
         if result is None:
-            result = yield R.MODS['limc'].g_ratio(f, x, a, side)
+            result = yield R.need('growth').g_ratio(f, x, a, side)
         if result is not None:
             break
         t = K.N[f]

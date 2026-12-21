@@ -5,8 +5,8 @@ install it is the browser installer at <https://cas.connerglover.com>. The same
 package is a ZIP for manual transfer: the site calls it `microcas-calculator.zip`,
 and on a Release it is `microcas-v1.3.0.zip`. Releases before 1.0.2 were named cas-evo
 (`cas-evo-calculator.zip`, `cas-evo-<tag>.zip`); they are the same program.
-The package preserves all v1 features with **38 compiled library packs in archive**
-(`CAS*.8mp2`) and **one launcher in RAM** (`CAS.8xpy2`): 39 files, well below the 3.5 MB storage allowance. `archive.json` in the ZIP
+The package preserves all v1 features with **40 compiled library packs in archive**
+(`CAS*.8mp2`) and **one launcher in RAM** (`CAS.8xpy2`): 41 files, well below the 3.5 MB storage allowance. `archive.json` in the ZIP
 lists each file's size. Runtime Python heap is a separate, smaller budget.
 
 This replaces the v1 package of 236 compiled libraries. On the EVO, v1 took

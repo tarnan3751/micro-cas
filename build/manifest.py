@@ -56,7 +56,7 @@ MODULES = (
     ('solveb',    'CVSOLVEB',  'L',   200,       6),   # + several logarithms or angles (integ2d.combine), Sturm's count
     ('solved',    'CVSOLVED',  'L',   173,       5),   # + the wide numeric search (nsolve far)
     ('solvee',    'CVSOLVEE',  'L',   176,       7),   # + onelog
-    ('solvec',    'CVSOLVEC',  'L',   150,       5),
+    ('system',    'CVSYS',     'L',   150,       5),   # systems (was solvec): a pack of their own
     ('ineq',      'CVINEQ',    'L',   175,       5),   # inequalities
     ('ineqb',     'CVINEQB',   'L',   110,       4),   # + the typed domain
     ('forms',     'CVFORM',    'L',   75,        3),   # + the primality proof (isprime)
@@ -66,7 +66,7 @@ MODULES = (
     ('seriesb',   'CVSERB',    'L',   139,       5),
     ('limit',     'CVLIM',     'L',   140,       5),
     ('limitb',    'CVLIMB',    'L',   150,       5),
-    ('limitc',    'CVLIMC',    'L',   150,       5),
+    ('growth',    'CVGROW',    'L',   150,       5),   # was limitc: a pack of its own
     ('integ',     'CVINT',     'L',   170,       6),   # + the strategy preconditions (fits), 1/cos (recip)
     ('itab',      'CVITAB',    'L',   2,         2),
     ('integ2',    'CVINT2',    'L',   150,       5),
@@ -115,7 +115,7 @@ MODULES = (
 KEYS = {
     'fact': 'factor', 'factb': 'factorb', 'factc': 'factorc', 'factd': 'factord',
     'ser': 'series', 'serb': 'seriesb',
-    'lim': 'limit', 'limb': 'limitb', 'limc': 'limitc', 'int': 'integ',
+    'lim': 'limit', 'limb': 'limitb', 'int': 'integ',
     'int2': 'integ2', 'int2b': 'integ2b', 'int2c': 'integ2c', 'int2d': 'integ2d', 'int3': 'integ3', 'int3b': 'integ3b', 'int3c': 'integ3c',
     'def': 'defint', 'defb': 'defintb', 'defc': 'defintc', 'defd': 'defintd', 'sum': 'sums', 'sumb': 'sumsb', 'sumc': 'sumsc',
     'form': 'forms', 'cat': 'catalog', 'catb': 'catalogb',
@@ -131,11 +131,11 @@ PARTS = {
     'norm': ('norm', 'normb', 'normc', 'poly', 'polyb', 'polyc', 'rules', 'rulesb', 'ident',
              'diff'),
     'fact': ('fact', 'factb', 'factc', 'factd', 'form'),
-    'solve': ('solve', 'solveb', 'solvec', 'solved', 'solvee'),
+    'solve': ('solve', 'solveb', 'solved', 'solvee'),
     'ineq': ('ineq', 'range'),
     'int': ('int', 'itab'),   # strategies load one at a time (integ.EXTRA: need, then drop)
     'int3b': ('int3b', 'int3c'),
-    'lim': ('lim', 'limb', 'limc', 'ser', 'serb'),
+    'lim': ('lim', 'limb', 'ser', 'serb'),
     'def': ('def', 'defb', 'defc', 'defd'),
     'sum': ('sum', 'sumb', 'sumc'),
     'ode': ('ode', 'odeb', 'odec'),
@@ -216,7 +216,10 @@ PACKS = (
                 'diff'), 'family'),
     ('CASVEC', ('grad',), 'family'),    # no DEPS: list arithmetic loads this pack alone
     ('CASFAC', ('factor', 'factorb', 'factorc', 'factord', 'forms'), 'family'),
-    ('CASSOL', ('solve', 'solveb', 'solvec', 'solved', 'solvee'), 'family'),
+    ('CASSOL', ('solve', 'solveb', 'solved', 'solvee'), 'family'),
+    # Systems of equations: solve.g_solve loads them with need('system'), so a single equation
+    # leaves their 2 KB of bytecode in the archive.
+    ('CASSYS', ('system',), 'family'),
     ('CASINQ', ('ineq', 'ineqb'), 'family'),
     ('CASINT', ('itab', 'integ'), 'family'),
     ('CASIN2', ('integ2',), 'family'),
@@ -225,7 +228,10 @@ PACKS = (
     ('CASIN2D', ('integ2d',), 'family'),
     ('CASIN3', ('integ3',), 'family'),
     ('CASIN3B', ('integ3b', 'integ3c'), 'family'),
-    ('CASLIM', ('series', 'seriesb', 'limit', 'limitb', 'limitc'), 'family'),
+    ('CASLIM', ('series', 'seriesb', 'limit', 'limitb'), 'family'),
+    # Growth, oscillation and ratio tests, the fallbacks of limit.g_lim after its fast rules:
+    # loaded by need('growth') only when those fail (no limit of the test corpus but three).
+    ('CASGRO', ('growth',), 'family'),
     ('CASDEF', ('defint', 'defintb', 'defintc', 'defintd'), 'family'),
     ('CASSUM', ('sums', 'sumsb', 'sumsc'), 'family'),
     ('CASODE', ('ode', 'odeb', 'odec'), 'family'),

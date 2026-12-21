@@ -5,7 +5,7 @@ Acceptance (section 21.4): the alg section 6 seeds 2.10 (x^2-5x+6, x^2+1 with no
 system); linear systems; root checks; the empty-list and TRUE sentinels; symbolic coefficients;
 one-period trig (D2) in both angle modes; guards with radicals.
 
-The modules under test are the real CVSOLVE family (solve.py, solveb.py, solvec.py) with the
+The modules under test are the real CVSOLVE family (solve.py, solveb.py, system.py) with the
 real CVPOLY, CVNORM, CVRULE, CVIDENT and CVFACT families, loaded through run.need; end-to-end
 cases go through run.go with the real parser and printer. Roots are checked against SymPy
 (solveset over the reals, numerically) and by substitution.
@@ -27,7 +27,7 @@ import run as R
 
 import solve as SO
 import solveb as SB
-import solvec as SC
+import system as SC
 from test_node import arena  # noqa: F401 - the debug-arena fixture (DESIGN 20.4)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -837,11 +837,11 @@ def code_lines(name):
 
 
 def test_parts_fit_lazymax():
-    assert max(code_lines(n) for n in ('solve', 'solveb', 'solvec', 'solved', 'solvee')) <= LAZYMAX
+    assert max(code_lines(n) for n in ('solve', 'solveb', 'system', 'solved', 'solvee')) <= LAZYMAX
 
 
 def test_parts_size_is_bounded():
-    assert sum(code_lines(n) for n in ('solve', 'solveb', 'solvec', 'solved', 'solvee')) <= 853     # + the range note, Sturm's count (T1.12.md), one logarithm (onelog)
+    assert sum(code_lines(n) for n in ('solve', 'solveb', 'system', 'solved', 'solvee')) <= 853     # + the range note, Sturm's count (T1.12.md), one logarithm (onelog)
 
 
 # -- several logarithms or angles (integ2d.combine) ------------------------------------------

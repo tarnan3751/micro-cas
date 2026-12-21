@@ -49,7 +49,7 @@ def nchk(f, xs, vs):                                            #@L 3
 
 
 def rform(r):                                                   #@L 6
-    # how a root is finished (g_roots, solvec.g_sys): 1 it holds a float (P.approx); 2 it
+    # how a root is finished (g_roots, system.g_sys): 1 it holds a float (P.approx); 2 it
     # holds pi, e or a function (left as built: pi/6-y, 180-asin(1/3) in degree mode); 0 a
     # rational function of symbols and numeric radicals (normal: b/a, (sqrt(5)-1)/2)
     f = 0

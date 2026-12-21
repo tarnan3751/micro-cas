@@ -1,5 +1,6 @@
 #@L 2
-# CVSOLVE part c: systems (DESIGN 11.2) and the numeric root finder. A system linear in its
+# Systems of equations (DESIGN 11.2; was solve part c), a family and a pack of their own that
+# solve.g_solve loads with need('system'). A system linear in its
 # unknowns with rational coefficients is solved by Gauss-Jordan over Q (polyb.gjsolve), every
 # other monomial on the right-hand side (parameters); free unknowns stay symbols. Any other
 # system eliminates one unknown at a time by substitution (the equation and unknown of lowest
@@ -153,7 +154,7 @@ def g_elim(rs, vs, dep, md):                                    #@L 2
     # (g_eq skips a factor free of x). There each coefficient of its numerator in x is zero:
     # those equations replace it, and the system is solved again in every unknown.
     sub = R.MODS['solvee'].vanish(SO.nd(ns[i])[0], x, best[0], rest, ns[:i] + ns[i + 1:])
-    out = ((yield R.MODS['solvec'].g_elim(sub, vs, dep + 1, md)) or []) if sub else []
+    out = ((yield R.MODS['system'].g_elim(sub, vs, dep + 1, md)) or []) if sub else []
     for r in rr:
         sub = []
         try:
@@ -162,7 +163,7 @@ def g_elim(rs, vs, dep, md):                                    #@L 2
                     sub.append(A.subst(ns[j], x, r))
         except K.CasSoft:
             continue
-        ss = yield R.MODS['solvec'].g_elim(tuple(sub), rest, dep + 1, md)
+        ss = yield R.MODS['system'].g_elim(tuple(sub), rest, dep + 1, md)
         if ss is None:
             return
         for s in ss:

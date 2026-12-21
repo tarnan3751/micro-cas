@@ -1,5 +1,6 @@
 #@L 2
-# limit family: limitc helpers.
+# limit family: the growth, oscillation and ratio tests that limit.g_lim tries after its fast
+# rules (need('growth'): a family and a pack of their own, loaded only when those fail).
 import node as K
 import run as R
 

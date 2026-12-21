@@ -97,7 +97,7 @@ def _real(name):
 REAL_ITAB = getattr(_real('itab'), 'ITAB', None)
 REAL_DT = getattr(_real('diff'), 'DT', None)
 REAL_INV = None
-for _m in ('solve', 'solveb', 'solvec'):
+for _m in ('solve', 'solveb', 'system'):
     REAL_INV = REAL_INV or getattr(_real(_m), 'INV', None)
 
 # test-only rule sets, reached through the module key 'test'

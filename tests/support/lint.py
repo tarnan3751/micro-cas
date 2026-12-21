@@ -35,6 +35,7 @@ ALIASES = {
     'integ': 'IN', 'itab': 'IT', 'integ2': 'I2', 'integ3': 'I3', 'defint': 'DI',
     'sums': 'SU', 'ode': 'OD', 'ode2': 'O2', 'menu': 'M', 'catalog': 'CA', 'sdiff': 'SD', 'tangent': 'TA',
     'sint': 'SI', 'salg': 'SA', 'sexp': 'SX', 'slim': 'SL', 'stepview': 'SV', 'sode': 'SQ', 'ineq': 'IQ', 'number': 'NU',
+    'growth': 'GW', 'system': 'SY',
 }
 ENTRY = ('casevo',)
 # Resident modules (class R); every other module of the map is lazy (L or U).
@@ -44,7 +45,8 @@ UI_MODULES = ('ui', 'draw', 'menu', 'menub', 'stepview', 'casevo')
 # Modules where '/' is banned (exact arithmetic; section 17.4). Parts are included by family.
 EXACT_MODULES = ('node', 'parse', 'run', 'rules', 'poly', 'norm', 'ident', 'factor', 'solve',
                  'diff', 'grad', 'series', 'integ', 'itab', 'integ2', 'integ3', 'forms', 'sums',
-                 'ode', 'ode2', 'sdiff', 'tangent', 'sint', 'salg', 'sexp', 'slim', 'sode', 'ineq', 'number')
+                 'ode', 'ode2', 'sdiff', 'tangent', 'sint', 'salg', 'sexp', 'slim', 'sode', 'ineq', 'number',
+                 'system')
 # Native modules device code may import (device-python section 4.2).
 NATIVE_MODULES = ('math', 'gc', 'sys', 'array', 'time', 'collections', 'random',
                   'ti_system', 'ti_graphics', 'ti_draw', 'ti_plotlib', 'ti_image')
