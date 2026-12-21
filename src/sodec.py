@@ -86,28 +86,28 @@ def g_first(g, x, y, yp, conds, out, ex):                       #@L 2
         if s is None or len(conds) > 2:
             SQ.stop()
         p = K.neg_(s[0])
-        SQ.add(out, 17, K.add_([yp, SQ.mul(p, y)]), s[1])
+        SQ.add(out, 'Standard form', K.add_([yp, SQ.mul(p, y)]), s[1])
         m = SQ.expo((yield SQ.g_prim(p, x)), 0)
-        SQ.add(out, 18, K.mul_(K.ONE, [(K.E, SQ.call('integrate', (p, x)))]), m)
+        SQ.add(out, 'Integrating factor', K.mul_(K.ONE, [(K.E, SQ.call('integrate', (p, x)))]), m)
         q = NO.normal(SQ.mul(m, s[1]))
         u = SQ.mul(m, y)
-        SQ.add(out, 19, SQ.call('diff', (u, x)), q)
+        SQ.add(out, 'Multiply by the factor', SQ.call('diff', (u, x)), q)
         G = yield SQ.g_prim(q, x)
-        SQ.add(out, 20, u, K.add_([G, C]))
+        SQ.add(out, 'Integrate both sides', u, K.add_([G, C]))
         if not conds:
-            yield SQ.tname(21)
+            yield 'Divide, C1: any constant'
             return
-        SQ.add(out, 0, A.subst(u, (x, y), (SQ.typed(a), SQ.typed(b))),
+        SQ.add(out, 'Use the initial condition', A.subst(u, (x, y), (SQ.typed(a), SQ.typed(b))),
             K.add_([A.subst(G, x, SQ.typed(a)), C]))
         c = NO.normal(A.subst(SQ.sub(u, G), (x, y), (a, b)))
         SQ.real(c)
-        SQ.add(out, SQ.tname(1) % K.N[C][1], C, c)
-        SQ.add(out, SQ.tname(2) % K.N[C][1], u, K.add_([G, c]))
-        yield SQ.tname(22)
+        SQ.add(out, 'Solve for %s' % K.N[C][1], C, c)
+        SQ.add(out, 'Put %s back in' % K.N[C][1], u, K.add_([G, c]))
+        yield 'Divide by the factor'
         return
     c, h, f = s
     if f:
-        SQ.add(out, 23, yp, SQ.mul(c, h))
+        SQ.add(out, 'Factor the right side', yp, SQ.mul(c, h))
     t = K.N[h]
     if t[0] == K.MUL and t[1] != K.ONE:         # the factors only
         c = SQ.mul(c, t[1])
@@ -142,7 +142,7 @@ def g_first(g, x, y, yp, conds, out, ex):                       #@L 2
     if t[0] == K.MUL and len(t) == 4 and t[3] == K.ONE:
         c = SQ.times(t[2], t[1])                   # 1/5-x/50, not -(x-10)/50
     if h == K.ONE:
-        SQ.add(out, 24, y, SQ.call('integrate', (c, x)))
+        SQ.add(out, 'Undo the derivative', y, SQ.call('integrate', (c, x)))
     else:
         if conds and NO.normal(A.subst(h, y, b)) == K.ZERO:     # a constant solution
             if len(conds) > 2 or ex < 1:
@@ -150,10 +150,10 @@ def g_first(g, x, y, yp, conds, out, ex):                       #@L 2
             if A.degree(h, y) < 1:              # sin(y) at pi: the only solution, h' is finite there
                 NO.normal(A.subst((yield R.MODS['diff'].g_deriv(h, y)), y, b))
             t = A.subst(g, y, SQ.typed(b))      # (sin(pi) is 0 already)
-            SQ.add(out, 25, yp if K.N[t][0] in (K.SYM, K.NUM) else t, K.ZERO)
-            yield SQ.tname(26)
+            SQ.add(out, 'Rate at the condition', yp if K.N[t][0] in (K.SYM, K.NUM) else t, K.ZERO)
+            yield 'The rate is 0: y is constant'
             return
-        SQ.add(out, 27, SQ.call('integrate', (i, y)), SQ.call('integrate', (c, x)))
+        SQ.add(out, 'Separate variables', SQ.call('integrate', (i, y)), SQ.call('integrate', (c, x)))
     G = yield SQ.g_prim(c, x)
     # the left side F: k*ln(abs(u)) for a linear h or two linear factors, a power, or any other
     u = k = V = None
@@ -164,11 +164,11 @@ def g_first(g, x, y, yp, conds, out, ex):                       #@L 2
         k = SQ.mul(d, t, K.MONE)
         A1, B1 = SQ.letter(0, g, x, y, conds), SQ.letter(1, g, x, y, conds)
         a0, b0 = SQ.mul(a1, k), K.neg_(SQ.mul(a2, k))
-        SQ.add(out, 28, i, K.add_([SQ.mul(A1, P1, K.MONE), SQ.mul(B1, Q1, K.MONE)]))
-        SQ.add(out, 29, K.UNDEF,
+        SQ.add(out, 'Set up partial fractions', i, K.add_([SQ.mul(A1, P1, K.MONE), SQ.mul(B1, Q1, K.MONE)]))
+        SQ.add(out, 'Solve for the coefficients', K.UNDEF,
             K.mk((K.LST, K.mk((K.EQ, A1, a0)), K.mk((K.EQ, B1, b0)))))
-        SQ.add(out, 30, i, K.add_([SQ.mul(a0, P1, K.MONE), SQ.mul(b0, Q1, K.MONE)]))
-        SQ.add(out, 20, SQ.sub(SQ.left(k, SQ.show(p, y, y, 0) or p), SQ.left(k, SQ.show(q, y, y, 0) or q)),
+        SQ.add(out, 'Partial fractions', i, K.add_([SQ.mul(a0, P1, K.MONE), SQ.mul(b0, Q1, K.MONE)]))
+        SQ.add(out, 'Integrate both sides', SQ.sub(SQ.left(k, SQ.show(p, y, y, 0) or p), SQ.left(k, SQ.show(q, y, y, 0) or q)),
             K.add_([G, C]))
         u, V = SQ.mul(p, q, K.MONE), SQ.mul(P1, Q1, K.MONE)
     elif n is not None and n[0] != K.ZERO:
@@ -184,17 +184,17 @@ def g_first(g, x, y, yp, conds, out, ex):                       #@L 2
         if t[0] == K.LN:
             t = t[1]
             V = u = K.N[t][1] if K.N[t][0] == K.ABS else t
-    SQ.add(out, 31 if w else 20, F, K.add_([G, C]))
+    SQ.add(out, 'Combine the logarithms' if w else 'Integrate both sides', F, K.add_([G, C]))
     if not conds:
         if u:
             G = SQ.times(G, SQ.mul(K.ONE, k, K.MONE))
-            SQ.add(out, 9, K.fn_(K.ABS, V), SQ.mul(
+            SQ.add(out, 'Exponentiate', K.fn_(K.ABS, V), SQ.mul(
                 K.mul_(K.ONE, [(K.E, SQ.mul(C, k, K.MONE))]), SQ.expo(G, 1)))
             if u != y:
                 D = SQ.letter(3, g, x, y, conds)
-                SQ.add(out, SQ.tname(32) % K.N[D][1], V if w else u, SQ.mul(D, SQ.expo(G, 0)))
+                SQ.add(out, 'Write %s for the constant' % K.N[D][1], V if w else u, SQ.mul(D, SQ.expo(G, 0)))
         if ex < 0:
-            SQ.add(out, 33, h, K.ZERO)
-        yield SQ.tname(34)
+            SQ.add(out, 'Constant solutions', h, K.ZERO)
+        yield 'Answer, C1: any constant'
         return
     yield (yield R.MODS['join'].g_end(x, y, conds, out, ex, g, h, F, G, k, u, V, w and (p, q, a1, b1, a2, b2)))
