@@ -346,3 +346,57 @@ def test_clearing_every_attribute_from_dir_constrains_no_spelling():
     assert 'long_value' in mapping and 'long_method' in mapping
     computed = dict(inputs, shrun=inputs['shrun'].replace('setattr(m, k, None)', 'setattr(m, k, 1)'))
     assert 'long_method' not in shrink.make_mapping(computed)   # any other value: reflection
+
+
+def test_closed_program_reserves_only_spelled_rule_tables(monkeypatch):
+    inputs = {
+        'shrules': 'TRIGRULES=(1,2)\nOTHER_TABLE=(3,)\ndef a_long_function():\n return OTHER_TABLE\n',
+        'shreader': 'import shrules as RULES\ndef read_rules(name):\n return getattr(RULES,name.upper())\n'
+                    'def use():\n return read_rules("trigrules")\n'}
+    outputs, names = shrink.shrink_sources(inputs, reuse=True, closed=True)
+    assert 'TRIGRULES' not in names and 'OTHER_TABLE' in names
+    modules = load(outputs, monkeypatch)
+    assert getattr(modules['shreader'], names['use'])() == (1, 2)
+    # The same program, not declared closed, keeps every upper-case name.
+    assert 'OTHER_TABLE' not in shrink.shrink_sources(inputs, reuse=True)[1]
+
+
+def test_import_call_and_tuple_assignment_are_module_values(monkeypatch):
+    inputs = {
+        'shsoft': 'def soft_function():\n return 5\n',
+        'shuser': "def call_soft():\n return __import__('shsoft').soft_function()\n"
+                  "def pair():\n first_mod,second_mod=(__import__('shsoft'),__import__('shsoft'))\n"
+                  " return second_mod.soft_function()\n"}
+    outputs, names = shrink.shrink_sources(inputs, reuse=True, local_names=True)
+    assert 'soft_function' in names
+    modules = load(outputs, monkeypatch)
+    assert getattr(modules['shuser'], names['call_soft'])() == 5
+    assert getattr(modules['shuser'], names['pair'])() == 5
+    # An unpacking of an unknown value is not a module value.
+    inputs['shuser'] += 'def odd(v):\n first_mod,second_mod=v\n return second_mod.soft_function()\n'
+    assert 'soft_function' not in shrink.shrink_sources(inputs, reuse=True, local_names=True)[1]
+
+
+def test_writes_into_a_known_module_share_spellings_safely(monkeypatch):
+    inputs = {
+        'shstate': 'STATE_ONE=0\nSTATE_TWO=0\ndef read_state():\n return STATE_ONE+STATE_TWO\n',
+        'shwriter': 'import shstate as ST\ndef write_state():\n ST.STATE_ONE=3\n ST.STATE_TWO=4\n'
+                    'def other_function():\n return 1\n'}
+    outputs, names = shrink.shrink_sources(inputs, reuse=True)
+    targets = [names[n] for n in ('STATE_ONE', 'STATE_TWO', 'read_state')]
+    assert len(set(targets)) == 3
+    modules = load(outputs, monkeypatch)
+    getattr(modules['shwriter'], names['write_state'])()
+    assert getattr(modules['shstate'], names['read_state'])() == 7
+
+
+def test_pairs_only_take_a_spelling_already_in_use(monkeypatch):
+    inputs = {'shpairs': 'def long_function(qq):\n return qq+1\ndef other_long(zz):\n return zz\n'}
+    outputs, names = shrink.shrink_sources(inputs, reuse=True, local_names=True, pairs=True)
+    used = {v for k, v in names.items() if len(k) > 2}
+    assert all(names[k] in used for k in ('qq', 'zz') if k in names)
+    assert all(len(v) <= len(k) for k, v in names.items())
+    modules = load(outputs, monkeypatch)
+    assert getattr(modules['shpairs'], names['long_function'])(1) == 2
+    with pytest.raises(shrink.ShrinkError):
+        shrink.shrink_sources(inputs, pairs=True)

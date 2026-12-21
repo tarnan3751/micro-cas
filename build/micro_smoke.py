@@ -509,6 +509,85 @@ print('NAMES PASS: %d names free'%k)
 '''.format(keys=repr(keys), packs=repr(tuple(packs)), least=NAMES_LEAST)
 
 
+# Every lookup that reaches code by a name held in data (docs/DESIGN.md 15, build/shrink.py):
+# (source module, table, column of the module key, column of the function name). The command
+# registry also names rule sets (column 5), which rules.rset reads as getattr(m, name.upper()).
+REGISTRIES = (('run', 'CMDS', 0, 1), ('integ', 'EXTRA', 0, 1), ('sint', 'WAYS', 0, 1))
+RULESETS = ('ident', 'itab')        # rules.rset: the modules whose upper-case tuples are rule sets
+
+
+def final_name(meta, src, name):
+    """(pack, spelling) of module-level name of source module src in the release."""
+    dev = meta['modules'][src]
+    merged = meta['renames'].get(dev + '.' + name, name)
+    return (meta['place'].get(dev + '.' + name, meta['owner'][dev]),
+            meta['names'].get(merged, merged))
+
+
+def rule_sets(root=ROOT):
+    """Every rule-set name the source spells: a string literal whose upper case is a
+    module-level name of a RULESETS module (rules.rset: getattr(m, name.upper()))."""
+    tables = set()
+    for src in RULESETS:
+        tree = ast.parse((root / 'src' / (src + '.py')).read_text('utf-8'))
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                tables.update(t.id for t in node.targets if isinstance(t, ast.Name))
+    out = set()
+    for path in sorted((root / 'src').glob('*.py')):
+        for node in ast.walk(ast.parse(path.read_text('utf-8'))):
+            if isinstance(node, ast.Constant) and type(node.value) is str and \
+                    node.value.upper() in tables and node.value != node.value.upper():
+                out.add(node.value)
+    return sorted(out)
+
+
+def lookups_ui(meta, root=ROOT):
+    """Resolve every registry entry, command, rule set and string dispatch in the compiled
+    packs, through the run pack's own need() and rules.rset (the renamed build's real paths)."""
+    run = meta['owner'][meta['modules']['run']]
+    tables = [(final_name(meta, src, table), kc, fc) for src, table, kc, fc in REGISTRIES]
+    rules_pack, rset = final_name(meta, 'rules', 'rset')
+    where = final_name(meta, 'rules', 'WHERE')[1]
+    return '''import gc
+import ti_system
+R=__import__({run!r})
+need=R.need
+bad=[]
+n=0
+rs=set()
+for (pack,name),kc,fc in {tables!r}:
+ t=getattr(__import__(pack),name)
+ rows=[t[k] for k in sorted(t)] if type(t) is dict else list(t)
+ assert rows,name
+ for e in rows:
+  m=need(e[kc])
+  n+=1
+  if not hasattr(m,e[fc]):
+   bad.append((name,e[kc],e[fc]))
+  if name=={cmds!r}:
+   for r in e[5]:
+    rs.add(r)
+  m=None
+  gc.collect()
+for r in {said!r}:
+ rs.add(r)
+for r in sorted(rs):
+ ru=need('rules')
+ m=need(getattr(ru,{where!r}).get(r,'ident'))
+ n+=1
+ if not hasattr(m,r.upper()):
+  bad.append(('rule set',r))
+ elif not getattr(ru,{rset!r})(r):
+  bad.append(('rset',r))
+ ru=m=None
+ gc.collect()
+assert not bad,bad
+print('LOOKUPS PASS: %d lookups, %d rule sets'%(n,len(rs)))
+'''.format(run=run, tables=tables, cmds=final_name(meta, 'run', 'CMDS')[1],
+              said=rule_sets(root), where=where, rset=rset)
+
+
 PROBE = '''# Import the unchanged self-contained release probe; auto-advance pages.
 import gc
 import ti_system as TS
@@ -584,6 +663,7 @@ def prepare(dist, output, archive=None):
         'ui_new.py': long_ui(names, NEW_CASES, 'UI NEW'),
         'ui_restart.py': restart_ui(names),
         'names.py': names_ui(sorted(name[:-3] for name in meta['files'] if name != 'CAS.py')),
+        'lookups.py': lookups_ui(meta),
     }
     for name, source in scripts.items():
         ast.parse(source, filename=name, feature_version=(3, 4))
@@ -635,7 +715,7 @@ def main(argv=None):
                         help='native MicroPython heap bytes (default 512000 = 500 KiB)')
     parser.add_argument('--suite', choices=('all', 'ui', 'ui_calculus', 'ui_definite', 'ui_edit', 'ui_steps',
                                                 'ui_steps_session', 'ui_ode', 'ui_long', 'ui_new', 'ui_restart', 'names',
-                                                'probe', 'startup'),
+                                                'probe', 'startup', 'lookups'),
                         default='all')
     args = parser.parse_args(argv)
     if args.heap <= 0:
