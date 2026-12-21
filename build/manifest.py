@@ -186,7 +186,8 @@ PACKS = (
     # The function tables of the numeric evaluator and the float and complex functions only they
     # name: nrun (CASAX) reads FNUM or FCPX for a function of x, so a numeric check of a
     # polynomial, a derivative or arithmetic never loads them. Out of CASK1, where they were
-    # 5.9 KB of every session.
+    # 5.2 KB of every session. (cexp and clog in CASK1 would save two permanent names, but
+    # the ui_steps break-even then rose from 160,720 to 164,816 B on the meter.)
     ('CASNF', ('alg.fsec', 'alg.fcsc', 'alg.fcot', 'alg.fsinh', 'alg.fcosh', 'alg.ftanh',
                'alg.fsign', 'alg.ffloor', 'alg.fceil', 'alg.ffact', 'alg.LANCZ', 'alg.cexp',
                'alg.clog', 'alg.csqrt', 'alg.csin', 'alg.ccos', 'alg.csinh', 'alg.ccosh',
