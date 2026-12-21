@@ -24,6 +24,9 @@ NAN = float('nan')
 INF = float('inf')
 EF = math.e
 HALFPI = 0.5 * math.pi
+# Some numeric routines take a float they repeat as a default argument (nabs(v, y=0.0)): in
+# MicroPython 1.12 every float literal is a heap object of its own, one per occurrence, and a
+# default is one object read as a local. The names are ones the pack already interns.
 LEFTREAL = [0, 0]            # [0]: 1 after nrun when a value left the reals from real operands;
                              # [1]: 1 when by more than rounding (an imaginary part over 1e-6)
 LANCZ = (0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
@@ -475,16 +478,16 @@ def cval(t):                                                    #@L 6
     return v
 
 
-def nabs(v, fz=0.0):                                            #@L 7
+def nabs(v, y=0.0):                                             #@L 7
     # |v| for a float or a complex v, with no overflow in the squares
     if type(v) is not complex:
-        return v if v >= fz else -v
-    a = v.real if v.real >= fz else -v.real
-    b = v.imag if v.imag >= fz else -v.imag
+        return v if v >= y else -v
+    a = v.real if v.real >= y else -v.real
+    b = v.imag if v.imag >= y else -v.imag
     if a < b:
         a, b = b, a
-    if a == fz:
-        return fz
+    if a == y:
+        return y
     b = b / a
     return a * math.sqrt(1.0 + b * b)
 
@@ -515,16 +518,16 @@ def fcosh(a):                                                   #@L 7
     return 0.5 * (b + 1.0 / b)
 
 
-def ftanh(a, fz=0.0, f1=1.0):                                   #@L 7
-    b = a if a >= fz else -a
+def ftanh(a, y=0.0, u=1.0):                                     #@L 7
+    b = a if a >= y else -a
     if b > 20.0:
-        b = f1
+        b = u
     elif b < 1e-3:
-        b = b * (f1 - b * b / 3.0 * (f1 - 0.4 * b * b))
+        b = b * (u - b * b / 3.0 * (u - 0.4 * b * b))
     else:
         b = math.exp(-2.0 * b)
-        b = (f1 - b) / (f1 + b)
-    return b if a >= fz else -b
+        b = (u - b) / (u + b)
+    return b if a >= y else -b
 
 
 def fsign(a):                                                   #@L 7
@@ -539,7 +542,7 @@ def fceil(a):                                                   #@L 7
     return float(math.ceil(a))
 
 
-def ffact(a, fh=0.5, f1=1.0):                                   #@L 7
+def ffact(a, y=0.5, u=1.0):                                     #@L 7
     # a! = gamma(a + 1) (math.gamma is absent): products for integers, Lanczos (g = 7)
     # otherwise, with the reflection formula below 1/2; a pole raises ValueError
     if a == math.floor(a):
@@ -547,20 +550,20 @@ def ffact(a, fh=0.5, f1=1.0):                                   #@L 7
             raise ValueError()
         if a > 171.0:
             raise OverflowError()
-        v = f1
+        v = u
         n = 2.0
         while n <= a:
             v *= n
-            n += f1
+            n += u
         return v
-    z = a + f1
-    w = (f1 - z if z < fh else z) - f1
+    z = a + u
+    w = (u - z if z < y else z) - u
     s = LANCZ[0]
     for k in range(1, 9):
         s += LANCZ[k] / (w + k)
     t = w + 7.5
-    s = 2.5066282746310002 * t ** (w + fh) * math.exp(-t) * s
-    if z < fh:
+    s = 2.5066282746310002 * t ** (w + y) * math.exp(-t) * s
+    if z < y:
         return math.pi / (math.sin(math.pi * z) * s)
     return s
 
@@ -573,37 +576,37 @@ def cexp(z):                                                    #@L 7
     return complex(e * math.cos(b), e * math.sin(b))
 
 
-def clog(z, fz=0.0):                                            #@L 7
+def clog(z, y=0.0):                                             #@L 7
     # the principal log; -0.0 counts as +0.0 (ln(-1) = i*pi); log(0) raises ValueError
     a = z.real
-    b = z.imag + fz
-    m = a if a >= fz else -a
-    w = b if b >= fz else -b
+    b = z.imag + y
+    m = a if a >= y else -a
+    w = b if b >= y else -b
     if m < w:
         m, w = w, m
-    if m == fz:
+    if m == y:
         raise ValueError()
     w = w / m
     return complex(math.log(m) + 0.5 * math.log(1.0 + w * w), math.atan2(b, a))
 
 
-def csqrt(z, fz=0.0, fh=0.5):                                   #@L 7
+def csqrt(z, y=0.0, u=0.5):                                     #@L 7
     # the principal square root
     a = z.real
     b = z.imag
-    m = a if a >= fz else -a
-    w = b if b >= fz else -b
+    m = a if a >= y else -a
+    w = b if b >= y else -b
     if m < w:
         m, w = w, m
-    if m == fz:
-        return complex(fz, fz)
+    if m == y:
+        return complex(y, y)
     w = w / m
     r = m * math.sqrt(1.0 + w * w)
-    if a >= fz:
-        s = math.sqrt(fh * (r + a))
-        return complex(s, fh * b / s)
-    s = math.sqrt(fh * (r - a))
-    return complex(fh * (b if b >= fz else -b) / s, s if b >= fz else -s)
+    if a >= y:
+        s = math.sqrt(u * (r + a))
+        return complex(s, u * b / s)
+    s = math.sqrt(u * (r - a))
+    return complex(u * (b if b >= y else -b) / s, s if b >= y else -s)
 
 
 def csin(z):                                                    #@L 6
@@ -662,10 +665,10 @@ def ccot(z):                                                    #@L 5
     return 1.0 / ctan(z)
 
 
-def casin(z, fz=0.0):                                           #@L 6
+def casin(z, y=0.0):                                            #@L 6
     # -i*ln(iz + sqrt(1 - z^2)), computed where the two terms do not cancel and extended as
     # an odd function: asin(2) = pi/2 - i*ln(2 + sqrt(3)), asin(-2) = -asin(2) (SymPy, D15)
-    g = z.imag > fz or (z.imag == fz and z.real < fz)
+    g = z.imag > y or (z.imag == y and z.real < y)
     if g:
         z = -z
     u = clog(complex(-z.imag, z.real) + csqrt(1.0 - z * z))
@@ -690,25 +693,25 @@ def cbad(z):                                                    #@L 7
     raise K.Undefined()
 
 
-def cpow(b, e, fz=0.0, f1=1.0):                                 #@L 6
+def cpow(b, e, y=0.0, u=1.0):                                   #@L 6
     # the principal value of b^e for a float or complex b and an int, float or complex e; an
     # int e uses square and multiply; 0 to a power that is not positive raises
     # ZeroDivisionError
     if type(b) is not complex:
-        b = complex(b, fz)
+        b = complex(b, y)
     if type(e) is int:
         n = e if e >= 0 else -e
-        r = complex(f1, fz)
+        r = complex(u, y)
         while n:
             if n & 1:
                 r = r * b
             n >>= 1
             if n:
                 b = b * b
-        return f1 / r if e < 0 else r
-    if b.real == fz and b.imag == fz:
-        if (e.real if type(e) is complex else e) > fz:
-            return complex(fz, fz)
+        return u / r if e < 0 else r
+    if b.real == y and b.imag == y:
+        if (e.real if type(e) is complex else e) > y:
+            return complex(y, y)
         raise ZeroDivisionError()
     return cexp(e * clog(b))
 
@@ -843,7 +846,7 @@ def nlog(ins, r):                                               #@L 5
     return float(('%%.%dg' % k) % (g * math.exp(s)))
 
 
-def nrun(prog, vals, r=None, fz=0.0):                           #@L 4
+def nrun(prog, vals, r=None, y=0.0):                            #@L 4
     # run a program of nprog with the variable values vals (in the order of its xs): the root's
     # value, a float, or a complex when it is not real. Every value is checked for inf and nan
     # (the device may not raise); any failure raises Undefined. LEFTREAL[0] becomes 1 when a
@@ -852,7 +855,7 @@ def nrun(prog, vals, r=None, fz=0.0):                           #@L 4
     LEFTREAL[0] = LEFTREAL[1] = 0
     n = len(prog)
     if r is None:
-        r = [fz] * n
+        r = [y] * n
     try:
         for i in range(n):
             ins = prog[i]
@@ -860,7 +863,7 @@ def nrun(prog, vals, r=None, fz=0.0):                           #@L 4
             if op == P_CONST:
                 v = ins[1]
             elif op == P_VAR:
-                v = vals[ins[1]] + fz
+                v = vals[ins[1]] + y
             elif op == P_ADD:
                 v = ins[1]
                 for j in range(2, len(ins), 2):
@@ -875,7 +878,7 @@ def nrun(prog, vals, r=None, fz=0.0):                           #@L 4
                         e = ins[j + 1]
                         if type(b) is complex:
                             w = cpow(b, e)
-                        elif type(e) is int or b >= fz:
+                        elif type(e) is int or b >= y:
                             w = b ** e
                         elif ins[j + 2]:
                             w = ins[j + 2] * (-b) ** e            # the real odd root (6.2)
@@ -896,7 +899,7 @@ def nrun(prog, vals, r=None, fz=0.0):                           #@L 4
                     v = cexp(e) if type(e) is complex else math.exp(e)
                 elif type(b) is complex or type(e) is complex:
                     v = cpow(b, e)
-                elif b >= fz or e % 1.0 == fz:
+                elif b >= y or e % 1.0 == y:
                     v = b ** e
                 else:
                     v = cpow(b, e)
@@ -914,11 +917,11 @@ def nrun(prog, vals, r=None, fz=0.0):                           #@L 4
                     except ValueError:
                         pass
                     if v != v:                                  # off the real domain
-                        v = FCPX[ins[1]](complex(a, fz))       #@calls 5
+                        v = FCPX[ins[1]](complex(a, y))       #@calls 5
                         if type(v) is complex and v.imag:
                             LEFTREAL[0] = 1
                             LEFTREAL[1] |= abs(v.imag) > 1e-6
-            if type(v) is complex and v.imag == fz:
+            if type(v) is complex and v.imag == y:
                 v = v.real
             if v - v != 0:
                 raise K.Undefined()
@@ -1020,7 +1023,7 @@ def nev(e, env=None):                                           #@L 3
     return nrun(nprog(e, tuple(xs)), vs)
 
 
-def nprobe(a, b=None, fz=0.0, f1=1.0):                          #@L 3
+def nprobe(a, b=None, y=0.0, n=1.0):                            #@L 3
     # the numeric probe (8.6 step 5, 8.7): a against b (None: against 0) at up to 3 points
     # where a is defined and every subexpression of a is real (LEFTREAL). Each symbol, in name
     # order, takes its own value from a fixed LCG in (0.31, 2.7), negated at the 3rd point,
@@ -1048,15 +1051,15 @@ def nprobe(a, b=None, fz=0.0, f1=1.0):                          #@L 3
             pb = nprog(b, xs)
         except K.Undefined:
             bad = True
-    ra = [fz] * len(pa)
-    ta = [fz] * len(pa)
+    ra = [y] * len(pa)
+    ta = [y] * len(pa)
     if pb is not None:
-        rb = [fz] * len(pb)
-        tb = [fz] * len(pb)
+        rb = [y] * len(pb)
+        tb = [y] * len(pb)
     s = 4321
     used = 0
     for j in range(8 if xs else 1):
-        g = -f1 if j == 2 or (j > 2 and not j & 1) else f1
+        g = -n if j == 2 or (j > 2 and not j & 1) else n
         vs = []
         for m in xs:
             s = (s * 75 + 74) % 65537
@@ -1068,7 +1071,7 @@ def nprobe(a, b=None, fz=0.0, f1=1.0):                          #@L 3
         if LEFTREAL[0]:
             continue
         w = ntol(pa, ra, ta)
-        if w < fz:
+        if w < y:
             continue
         if bad:
             return NO
@@ -1078,7 +1081,7 @@ def nprobe(a, b=None, fz=0.0, f1=1.0):                          #@L 3
             except K.Undefined:
                 return NO
             u = ntol(pb, rb, tb)
-            if u < fz:
+            if u < y:
                 return NO
             w += u
         if nabs(v) > w:
