@@ -305,7 +305,7 @@ class Plan(object):
             self.modules[d] = Module(d, sources[d], self.owner[d])
         for (d, fn), pack in self.place.items():
             if d not in self.modules or (fn not in self.modules[d].functions and
-                                         not self.constant(d, fn)):
+                                         not self.constant(d, fn) and not self.table(d, fn)):
                 raise PackError('%s.%s is placed but is no top-level function or constant'
                                 % (d, fn))
             if pack == self.owner[d]:
@@ -495,6 +495,31 @@ class Plan(object):
         can live in any pack, like a function (tables only the UI's screens read)."""
         m = self.modules[device]
         return name in m.values and name not in m.mutates
+
+    def table(self, device, name):
+        """A module-level tuple of the module's functions, native functions and literals, bound
+        once and never assigned in a function (alg.FNUM, the numeric evaluator's dispatch): it
+        may live in the pack of the code that reads it, after the functions it names. Module code
+        that would hold a soft function still fails the rewrite."""
+        m = self.modules[device]
+        if name in m.mutates or len(m.bindings.get(name, ())) != 1:
+            return False
+        stmt = m.bindings[name][0]
+        if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and
+                isinstance(stmt.targets[0], ast.Name) and isinstance(stmt.value, ast.Tuple)):
+            return False
+        for e in stmt.value.elts:
+            if isinstance(e, ast.Constant):
+                continue
+            if isinstance(e, ast.Name) and (e.id in m.functions or hasattr(builtins, e.id)):
+                continue
+            if isinstance(e, ast.Attribute) and isinstance(e.value, ast.Name):
+                b = m.bindings.get(e.value.id, ())
+                if len(b) == 1 and isinstance(b[0], ast.Import) and not any(
+                        a.name in self.owner for a in b[0].names):
+                    continue                # an attribute of a native module (math.sin)
+            return False
+        return True
 
     def int_constant(self, device, name):
         """The int a module-level name is bound to once, by a literal, and never assigned again

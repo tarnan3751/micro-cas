@@ -192,6 +192,40 @@ def test_lazy_aliases_bind_at_run_time_and_soft_ones_are_never_stored(tmp_path, 
     assert CASUI.show() == 42 and CASUI.PR is None
 
 
+def test_a_table_of_functions_moves_with_them_and_its_reader_finds_it(tmp_path, monkeypatch):
+    """A module-level tuple of the module's functions and native functions (alg.FNUM) can be
+    placed beside those functions; code left at home reads it through the soft pack."""
+    rows = (('CASK', ('node', 'run'), 'core'),
+            ('CASX', ('node.two', 'node.TABLE'), 'aux'), ('CASF', ('fa', 'fb'), 'family'))
+    src = {'node': _d('''
+              import math
+              def one(a):
+                  return a + 1
+              def two(a):
+                  return a * 2
+              TABLE = (math.floor, one, two, abs, 3)
+              def ev(i, a):
+                  return TABLE[i](a)
+              '''), 'run': RUN, 'fa': '', 'fb': ''}
+    out, clients, meta = merged(src, rows)
+    assert 'TABLE' not in out['CASK'].split('def ev')[0]
+    assert "__import__('CASX').TABLE" in out['CASK']
+    assert out['CASX'].index('def two') < out['CASX'].index('TABLE')
+    load(out, tmp_path, monkeypatch)
+    import CASK
+    assert [CASK.ev(i, 2.5) for i in range(4)] == [2, 3.5, 5.0, 2.5]
+
+
+@pytest.mark.parametrize('value', ['(one, 2 + 3)', '(one, [1])', '[one, abs]'])
+def test_only_a_plain_tuple_of_functions_and_literals_is_a_placeable_table(value):
+    rows = (('CASK', ('node', 'run'), 'core'), ('CASX', ('node.TABLE',), 'aux'),
+            ('CASF', ('fa', 'fb'), 'family'))
+    src = {'node': 'def one(a):\n    return a\nTABLE = %s\n' % value, 'run': RUN,
+           'fa': '', 'fb': ''}
+    with pytest.raises(packs.PackError, match='no top-level function or constant'):
+        merged(src, rows)
+
+
 def test_aux_code_may_not_reach_the_loader():
     rows = (('CASK', ('node', 'run'), 'core'), ('CASX', ('fa.f',), 'aux'),
             ('CASF', ('fa', 'fb'), 'family'))

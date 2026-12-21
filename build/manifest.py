@@ -183,6 +183,15 @@ PACKS = (
     # Powers too large to fold (DESIGN 5.3, 6.1): node calls it only for a giant power, or once
     # a command has built one (K.HUGE), so a session without one never loads it.
     ('CASBIG', ('nodeb',), 'aux'),
+    # The function tables of the numeric evaluator and the float and complex functions only they
+    # name: nrun (CASAX) reads FNUM or FCPX for a function of x, so a numeric check of a
+    # polynomial, a derivative or arithmetic never loads them. Out of CASK1, where they were
+    # 5.9 KB of every session.
+    ('CASNF', ('alg.fsec', 'alg.fcsc', 'alg.fcot', 'alg.fsinh', 'alg.fcosh', 'alg.ftanh',
+               'alg.fsign', 'alg.ffloor', 'alg.fceil', 'alg.ffact', 'alg.LANCZ', 'alg.cexp',
+               'alg.clog', 'alg.csqrt', 'alg.csin', 'alg.ccos', 'alg.csinh', 'alg.ccosh',
+               'alg.ctan', 'alg.ctanh', 'alg.csec', 'alg.ccsc', 'alg.ccot', 'alg.casin',
+               'alg.cacos', 'alg.catan', 'alg.cbad', 'alg.FNUM', 'alg.FCPX'), 'aux'),
     # The interactive UI: keys, screens and 2D layout. A 'view' pack is unloaded only while a
     # computation runs (run.go), since menus load families from inside key(). busy, status,
     # panic and the drawing primitives stay in CASUI for use during and after a computation.

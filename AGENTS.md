@@ -128,8 +128,8 @@ Desktop build scripts can use the modern Python version pinned in CI.
 The user download is **`dist/microcas-calculator.zip`** (CI artifact
 `microcas-calculator`; on a Release `microcas-<tag>.zip`; the release version is
 `build/manifest.py` `VERSION`, recorded in `release.json` and `archive.json`). Its format is **packs-v1**
-([docs/notes/FASTBOOT.md](docs/notes/FASTBOOT.md)): **37 compiled `.8mp2`
-packs for Archive** and the **`CAS.8xpy2` launcher for RAM**, 38 files. The
+([docs/notes/FASTBOOT.md](docs/notes/FASTBOOT.md)): **38 compiled `.8mp2`
+packs for Archive** and the **`CAS.8xpy2` launcher for RAM**, 39 files. The
 user runs CAS from the Python app (source `src/casevo.py`; `manifest.ENTRY`
 names it, and no pack may share its name). `build/manifest.py` `PACKS` defines each pack and its kind (ui, core,
 family, soft, view, aux); `PACKMAX` caps a pack's bytecode at 60,000 bytes. Read
