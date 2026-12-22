@@ -99,6 +99,18 @@ def test_every_template_of_the_engine_is_listed():
     assert ident.ZBASIS is ident.TRIGCOS
 
 
+def codes_differ(out):
+    """The listed modules whose bytes constants are not exactly the codes of their strings."""
+    rows, bad = MAN.rows(), []
+    for src in sorted(MAN.TEMPLATES):
+        want = sorted(TP.post(s) for m, _, s in listed() if m == src)
+        got = sorted(n.value for n in ast.walk(ast.parse(out[rows[src][1]]))
+                     if isinstance(n, ast.Constant) and type(n.value) is bytes)
+        if got != want:
+            bad.append(src)
+    return bad
+
+
 def test_the_release_holds_the_codes_and_no_parser_call():
     dist = Path(os.environ.get('CAS_EVO_DIST', ROOT / 'dist'))
     if not (dist / 'device').is_dir():
@@ -107,6 +119,13 @@ def test_the_release_holds_the_codes_and_no_parser_call():
     out, n = preparse.convert(device, MAN)
     assert n == len(listed())
     rows = MAN.rows()
+    assert codes_differ(out) == []
+    # one altered code is found
+    src = sorted(MAN.TEMPLATES)[0]
+    code = TP.post([s for m, _, s in listed() if m == src][0])
+    bad = dict(out)
+    bad[rows[src][1]] = bad[rows[src][1]].replace(repr(code), repr(code + b'+'), 1)
+    assert codes_differ(bad) == [src]
     for src in list(MAN.TEMPLATES) + ['rules', 'sdiff']:
         d = rows[src][1]
         assert '.post(' not in out[d]
