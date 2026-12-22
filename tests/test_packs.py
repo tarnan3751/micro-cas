@@ -192,6 +192,72 @@ def test_lazy_aliases_bind_at_run_time_and_soft_ones_are_never_stored(tmp_path, 
     assert CASUI.show() == 42 and CASUI.PR is None
 
 
+COPY = {'node': 'class E(Exception):\n    pass\nT = {"a": 1}\n',
+        'run': RUN,
+        'fa': """
+           import CVNODE as K
+           def low(v):
+               if v not in K.T:
+                   raise K.E(v)
+               return K.T[v]
+           def top(v):
+               return low(v) + 1
+           def host(v):
+               return top(v) * 2
+           def user(v):
+               return top(v)
+           """,
+        'fb': 'FA = None\ndef engine():\n    global FA\n    import CVFA as FA\n'
+              'def view(v):\n    return FA.top(v)\n'}
+COPYROWS = (('CASK', ('node', 'run', 'fa'), 'core'), ('CASS', ('fa.top', 'fa.low'), 'soft'),
+            ('CASU', ('fb',), 'ui'), ('CASV', ('fb.view',), 'view'))
+COPIES = {'CASV': ('fa.top', 'fa.low')}
+
+
+def copied(sources, rows, desktop, copies=COPIES):
+    mods = sorted(set(m.split('.')[0] for _, ms, _ in rows for m in ms))
+    man = Man(mods, rows)
+    man.DESKTOP, man.COPIES = desktop, copies
+    return packs.merge(dict(('CV' + k.upper(), _d(v)) for k, v in sources.items()), man, {})
+
+
+def test_a_function_copied_to_a_second_pack_is_called_there(tmp_path, monkeypatch):
+    out, clients, meta = copied(COPY, COPYROWS, ('fa.host',))
+    assert meta['place'] == {'CVFA.low': 'CASS', 'CVFA.top': 'CASS', 'CVFB.view': 'CASV'}
+    assert meta['copies'] == {'CVFA.low': ['CASV'], 'CVFA.top': ['CASV']}
+    assert out['CASV'].count('def top') == out['CASS'].count('def top') == 1
+    assert "'CASS'" not in out['CASV'] and "__import__('CASS').top" in out['CASK']
+    # the engine is not imported with the UI pack, only when its code runs
+    assert 'import CASK' not in out['CASV'].splitlines() and "__import__('CASK').T" in out['CASV']
+    assert 'host' not in ''.join(out.values())      # DESKTOP: in no pack
+    load(out, tmp_path, monkeypatch)
+    import CASV
+    assert 'CASK' not in sys.modules and CASV.view('a') == 2
+    import CASK
+    assert CASK.user('a') == 2
+    with pytest.raises(CASK.E):
+        CASV.view('b')
+
+
+def test_copies_and_desktop_names_are_checked():
+    for desktop, copies, said in (
+            (('node.T',), COPIES, 'desktop only'),
+            (('fa.nosuch',), COPIES, 'no top-level name'),
+            (('fa.top',), COPIES, 'placed in a pack'),
+            ((), {'CASX': ('fa.top',)}, 'unknown pack'),
+            ((), {'CASS': ('fa.top',)}, 'not placed in another pack'),
+            ((), {'CASV': ('fa.user',)}, 'not placed in another pack'),
+            ((), {'CASV': ('fa.top', 'fa.top')}, 'listed twice')):
+        with pytest.raises(packs.PackError, match=said):
+            copied(COPY, COPYROWS, desktop, copies)
+    with pytest.raises(packs.PackError, match='is no function'):
+        copied(dict(COPY, node=COPY['node'] + 'Z = 1\n'),
+               COPYROWS[:1] + (('CASS', ('node.Z', 'fa.top', 'fa.low'), 'soft'),) + COPYROWS[2:],
+               (), {'CASV': ('node.Z',)})
+    with pytest.raises(packs.PackError, match='aux'):
+        copied(COPY, COPYROWS + (('CASA', ('fa.host',), 'aux'),), (), {'CASA': ('fa.top',)})
+
+
 def test_a_table_of_functions_moves_with_them_and_its_reader_finds_it(tmp_path, monkeypatch):
     """A module-level tuple of the module's functions and native functions (alg.FNUM) can be
     placed beside those functions; code left at home reads it through the soft pack."""

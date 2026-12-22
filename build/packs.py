@@ -244,6 +244,7 @@ class Plan(object):
         self.kind = {}
         self.owner = {}                 # device module -> home pack
         self.place = {}                 # (device module, function) -> pack
+        self.copies = {}                # (device module, function) -> later packs with a copy
         for pack, members, kind in man.PACKS:
             if kind not in KINDS:
                 raise PackError('pack %s: unknown kind %r' % (pack, kind))
@@ -269,6 +270,15 @@ class Plan(object):
                     self.owner[d] = pack
                     homes.append(d)
             self.order.append((pack, kind, tuple(homes), tuple(placed)))
+        self._copy(getattr(man, 'COPIES', {}), dev)
+        self.desktop = set()            # (device module, name): in no pack (manifest DESKTOP)
+        for item in getattr(man, 'DESKTOP', ()):
+            src, _, name = item.partition('.')
+            if src not in dev or dev[src] not in sources:
+                raise PackError('DESKTOP: %s has no bundled source' % src)
+            if (dev[src], name) in self.place:
+                raise PackError('DESKTOP: %s is placed in a pack' % item)
+            self.desktop.add((dev[src], name))
         for d in sources:
             if d not in self.owner and d != getattr(man, 'ENTRY', ('', ''))[1]:
                 raise PackError('%s is in no pack' % d)
@@ -303,6 +313,12 @@ class Plan(object):
         self.modules = {}
         for d in self.owner:
             self.modules[d] = Module(d, sources[d], self.owner[d])
+        for d, name in self.desktop:
+            if name not in self.modules[d].bindings:
+                raise PackError('DESKTOP: %s.%s is no top-level name' % (d, name))
+        for (d, fn) in self.copies:     # one function, no state: which copy runs cannot matter
+            if fn not in self.modules[d].functions:
+                raise PackError('%s.%s is copied but is no function' % (d, fn))
         for (d, fn), pack in self.place.items():
             if d not in self.modules or (fn not in self.modules[d].functions and
                                          not self.constant(d, fn) and not self.table(d, fn)):
@@ -364,7 +380,7 @@ class Plan(object):
             for d in homes:
                 m = self.modules[d]
                 for name in sorted(m.bindings):
-                    if self.place.get((d, name), pack) != pack:
+                    if self.place.get((d, name), pack) != pack or (d, name) in self.desktop:
                         continue        # placed functions live elsewhere
                     if name in m.aliases and name not in m.lazy and \
                             self.owner[m.aliases[name]] in (pack,) + tuple(self.soft):
@@ -413,6 +429,24 @@ class Plan(object):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
                     self.strings.add(node.value)
 
+    def _copy(self, rows, dev):
+        """Manifest COPIES: placed functions that another pack gets as well."""
+        for pack in sorted(rows):
+            at = [i for i in range(len(self.order)) if self.order[i][0] == pack]
+            if not at:
+                raise PackError('COPIES names unknown pack %s' % pack)
+            _, kind, homes, placed = self.order[at[0]]
+            for item in rows[pack]:
+                src, _, fn = item.partition('.')
+                f = (dev.get(src), fn)
+                if self.place.get(f, pack) == pack:
+                    raise PackError('COPIES: %s is not placed in another pack' % item)
+                if pack in self.copies.get(f, ()):
+                    raise PackError('COPIES: %s is listed twice in %s' % (item, pack))
+                self.copies.setdefault(f, []).append(pack)
+                placed += (f,)
+            self.order[at[0]] = (pack, kind, homes, placed)
+
     def _backrefs(self):
         """Module-level 'A.X = __import__(__name__)' in M, A M's alias of T and 'X = None' in T:
         X is T's alias of M (see the module docstring). T must live in a soft pack."""
@@ -443,6 +477,8 @@ class Plan(object):
     def _check_aux(self):
         """Code in an aux pack runs while run.need may unload packs, so it must never reach the
         loader: its module may not import run, even through other project modules."""
+        if any(self.kind[p] == 'aux' for ps in self.copies.values() for p in ps):
+            raise PackError('a copy cannot live in an aux pack')
         aux = [(d, fn) for (d, fn), pack in self.place.items() if self.kind[pack] == 'aux']
         aux += [(d, None) for d, pack in self.owner.items() if self.kind[pack] == 'aux']
         for d, fn in aux:
@@ -563,8 +599,14 @@ class Plan(object):
             return va == vb and type(va) is type(vb)
         return False
 
-    def where(self, device, name):
-        """The pack holding a module-level binding of a device module."""
+    def where(self, device, name, here=None):
+        """The pack holding a module-level binding of a device module; for code in the pack here,
+        its own copy if it has one."""
+        if (device, name) in self.desktop:
+            raise PackError('%s.%s is for the desktop only, but %s reaches it'
+                            % (device, name, here or 'an entry program'))
+        if here in self.copies.get((device, name), ()):
+            return here
         return self.place.get((device, name), self.owner.get(device))
 
 
@@ -718,7 +760,7 @@ class Rewrite(ast.NodeTransformer):
         """An expression for a module-level binding of a device module, read or written here.
         via: the alias name the source used for the module, if any; it reaches the pack."""
         plan = self.plan
-        loc = plan.where(device, name)
+        loc = plan.where(device, name, self.here)
         new = plan.rename.get((device, name), name)
         value = plan.int_constant(device, name)
         if value is not None and isinstance(ctx, ast.Load) and self.here in plan.inline and \
@@ -745,6 +787,11 @@ class Rewrite(ast.NodeTransformer):
             value = ast.copy_location(ast.Name(id=self.alias_name(via), ctx=ast.Load()), node)
         elif via is not None and plan.owner.get(device) == loc and self.lazy_elsewhere(via):
             value = self.home_alias(via, node)
+        elif plan.kind.get(self.here) == 'view' and self.fn is not None and \
+                plan.kind.get(loc) == plan.kind.get(plan.owner.get(self.name)) == 'core':
+            # engine code copied into a UI pack: a module-level import would load the engine at
+            # boot; when this code runs, the engine is loaded
+            value = _import(loc, node)
         else:
             self.use(loc)
             value = ast.copy_location(ast.Name(id=loc, ctx=ast.Load()), node)
@@ -935,7 +982,7 @@ class Rewrite(ast.NodeTransformer):
     def visit_Global(self, node):
         names = []
         for n in node.names:
-            if self.own_global(n) and self.plan.where(self.name, n) != self.here:
+            if self.own_global(n) and self.plan.where(self.name, n, self.here) != self.here:
                 continue                    # written through the home pack instead
             names.append(self.plan.rename.get((self.name, n), n) if self.own_global(n) else n)
         if not names:
@@ -950,7 +997,7 @@ class Rewrite(ast.NodeTransformer):
         for sub in ast.walk(node):
             if isinstance(sub, ast.Attribute):
                 st = r.static(sub.value)
-                if st is not None and self.plan.where(st, sub.attr) == self.here and not self.client:
+                if st is not None and self.plan.where(st, sub.attr, self.here) == self.here and not self.client:
                     wanted.add(self.plan.rename.get((st, sub.attr), sub.attr))
         clash = sorted(wanted & locals_)
         if not clash:
@@ -1133,11 +1180,13 @@ def merge(sources, man, clients=()):
         for d in homes:
             m = plan.modules[d]
             for stmt in m.tree.body:
-                if isinstance(stmt, ast.FunctionDef) and (d, stmt.name) in plan.place:
+                if isinstance(stmt, ast.FunctionDef) and (
+                        (d, stmt.name) in plan.place or (d, stmt.name) in plan.desktop):
                     continue
                 if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and
                         isinstance(stmt.targets[0], ast.Name) and
                         ((d, stmt.targets[0].id) in plan.place or
+                         (d, stmt.targets[0].id) in plan.desktop or
                          stmt.targets[0].id in m.backref)):
                     continue
                 if any(stmt is w for w in m.wiring):
@@ -1283,6 +1332,7 @@ def merge(sources, man, clients=()):
     meta['renames'] = dict(('%s.%s' % k, v) for k, v in sorted(plan.rename.items()))
     meta['owner'] = dict(sorted(plan.owner.items()))
     meta['place'] = dict(('%s.%s' % k, v) for k, v in sorted(plan.place.items()))
+    meta['copies'] = dict(('%s.%s' % k, v) for k, v in sorted(plan.copies.items()))
     meta['soft'] = sorted(plan.soft)
     meta['kinds'] = dict(sorted(plan.kind.items()))
     return packs, out_clients, meta
