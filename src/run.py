@@ -881,29 +881,18 @@ def need(key):                                                  #@L 3
             want = COST.get(p, 0) + PEAKB * LINES.get(p, 0) + FRAG
             while MEMFREE is not None and MEMFREE() < want:
                 gc.collect()            # reclaim prior decode buffers before evicting/refusing
-                if MEMFREE() >= want:
-                    break
-                if shed():              # input/printer/layout code is idle while computing
-                    continue
-                v = victim(now)
-                if v is None:
-                    if shed(None, AUX):
-                        continue
+                if MEMFREE() < want and not ease(now):
                     raise K.CasMemory()
-                evict(v)
             while True:
+                if MEMFREE is not None:     # (the desktop's heap has no holes to close)
+                    squeeze()           # for this pack, and for an aux pack that loads after it
                 try:
                     MODS[p] = __import__(n)  # the body runs one level deeper; defines only
                     break
                 except MemoryError:          # often fragmentation: free one more thing, retry
                     unload(n)                # MicroPython 1.12 keeps the half-run module
-                    if not shed():
-                        v = victim(now)
-                        if v is not None:
-                            evict(v)
-                        elif not shed(None, AUX):
-                            raise
-                    gc.collect()
+                    if not ease(now):
+                        raise
                 except BaseException:        # [on] in the middle of the body
                     unload(n)
                     raise
@@ -917,7 +906,32 @@ def need(key):                                                  #@L 3
     return MODS[key]
 
 
-def victim(now):                                                #@L 4
+def ease(now):                                                  #@L 4
+    """Unload one thing for need: input/printer/layout code (idle while computing), else the
+    LRU family, else the aux code. False when nothing can go, else true."""
+    return shed() or evict(victim(now)) or shed(None, AUX)
+
+
+def squeeze():                                                  #@L 4
+    """The heap does not move: the session's texts and the command's nodes lie where they were
+    made, between packs that are gone now. Copies of them take the lowest holes, which leaves longer
+    runs for the next import (docs/notes/FASTBOOT.md). A copy equals its original, so a caller
+    that still holds one loses nothing, nor does a cut in the middle."""
+    global ANS
+    gc.collect()
+    try:
+        for i, e in enumerate(HIST):
+            HIST[i] = [e[0][:], e[1][:]] + e[2:]
+        ANS = ANS and ANS[:]
+        N = K.N
+        for i in range(K.BASE, K.NN):
+            N[i] = N[i][:]
+        gc.collect()
+    except MemoryError:
+        pass
+
+
+def victim(now):                                                #@L 5
     """The least recently used family that no pin, live generator or current closure holds."""
     v = None
     for x in LOADED:
@@ -945,26 +959,27 @@ def drop(keys, cache=False):                                    #@L 3
                 evict(f)
 
 
-def evict(f):                                                   #@L 4
+def evict(f):                                                   #@L 5
     # the bookkeeping first: an [on] or MemoryError inside unload leaves at worst a pack that
     # need() imports again, never LOADED naming a family that MODS has lost
     if f in LOADED:
         LOADED.remove(f)
-    for p in PARTS.get(f, (f,)):
+    ps = PARTS.get(f, (f,))
+    for p in ps:
         MODS.pop(p, None)
-    for p in PARTS.get(f, (f,)):
+    for p in ps:
         unload(DEV.get(p))
     gc.collect()
+    return f                    # (None, no victim: nothing to unload)
 
 
-def unload(n):                                                  #@L 5
+def unload(n):                                                  #@L 6
     """Drop a loaded module (on the calculator a pack). With EVDICT its globals become None
     first: MicroPython's collector is conservative, and a stale word left on the C stack by the
     import would otherwise keep the whole module alive (docs/notes/FASTBOOT.md)."""
-    if n not in sys.modules:
+    m = sys.modules.pop(n, None)
+    if m is None:
         return
-    m = sys.modules[n]
-    del sys.modules[n]
     if EVDICT:
         try:                    # dir() allocates: on a full heap the module just leaves
             for k in dir(m):    # sys.modules (the Out-of-memory cleanup must not raise)
@@ -997,7 +1012,7 @@ def trim():                                                     #@L 2
         evict(v)
 
 
-def shed(keep=None, packs=None):                                #@L 4
+def shed(keep=None, packs=None):                                #@L 5
     """Unload one cached soft pack (input, printer, layout) other than keep; False when none
     is loaded. Code reaches soft packs only through __import__, so the next use reloads it."""
     if packs is None:
@@ -1023,24 +1038,14 @@ def room(phase):                                                #@L 2
         unload(name)                     # cut short by a MemoryError elsewhere: import it again
     want = cost + FRAG
     while MEMFREE() < want:
-        gc.collect()
-        if MEMFREE() >= want:
-            break
-        v = victim(None)                 # no stamp is None: any unpinned, idle family
-        if v is not None:
-            evict(v)
-        elif not shed(name) and not shed(name, AUX):
+        gc.collect()                     # (no stamp is None: any unpinned, idle family)
+        if MEMFREE() >= want or not (evict(victim(None)) or shed(name) or shed(name, AUX)):
             break
     try:
         __import__(name)                 # the body runs one level deeper; defines only
     except MemoryError:                  # often fragmentation, not exhaustion: everything that
-        unload(name)                     # this boundary can spare goes, then one more try
-        for f in list(LOADED):                                  #@unordered-ok
-            if f not in PINNED and not LIVE.get(f, 0):
-                evict(f)
-        while shed(name):
-            pass
-        gc.collect()
+        unload(name)                     # this boundary can spare goes (nothing is pinned or
+        evict_all()                      # live between computations), then one more try
         try:
             __import__(name)
         except BaseException:
@@ -1064,4 +1069,4 @@ def evict_all():                                                #@L 3
     if INGO:
         for n in VIEW:
             unload(n)
-    gc.collect()
+    squeeze()

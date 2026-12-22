@@ -1138,6 +1138,55 @@ def test_evict_all_after_a_cut_import(heap, env):
     clean()
 
 
+def test_room_gives_up_every_idle_pack_before_its_second_try(heap, env, monkeypatch):
+    """A soft pack that does not load beside the aux packs: they go too (once they stayed, and the
+    engine restarted with 16 KB of idle code in the middle of the heap)."""
+    env.src['fk_soft'] = """
+        import sys
+        import fk_log as L
+        L.events.append(('soft', 'fk_aux' in sys.modules, 'fk_la' in sys.modules))
+        if 'fk_aux' in sys.modules:
+            raise MemoryError()
+        __ok__ = 1
+        """
+    env.src['fk_aux'] = '__ok__ = 1\n'
+    monkeypatch.setattr(R, 'SOFT', ('fk_soft',))
+    monkeypatch.setattr(R, 'AUX', ('fk_aux',))
+    monkeypatch.setattr(R, 'ROOM', {'print': ('fk_soft', 100)})
+    R.need('la')
+    __import__('fk_aux')
+    del env.log[:]
+    R.room('print')
+    assert env.log == [('soft', True, True), ('soft', False, False)]
+    assert 'fk_soft' in sys.modules and R.LOADED == []
+    R.evict_all()
+    assert 'fk_soft' not in sys.modules
+
+
+def test_evict_all_copies_the_session_and_changes_nothing(heap, env, monkeypatch):
+    for line in ('2+3', 'x^2=>a', 'a+1', '1/', '1/3'):
+        ev(line)
+    R.go(('form', 4))
+    was = [list(e) for e in R.HIST]
+    ans, names = R.ANS, dict(R.VARS)
+    hist = R.HIST
+    R.evict_all()
+    assert R.HIST is hist and R.HIST == was and (R.ANS, R.VARS) == (ans, names)
+    assert txt('ans()*3') == R.HIST[-1][1]
+    # out of memory in the middle of it: still the same session, and no exception
+    was = [list(e) for e in R.HIST]
+    calls = []
+
+    def collect():
+        calls.append(1)
+        if len(calls) == 2:
+            raise MemoryError()
+
+    monkeypatch.setattr(R.gc, 'collect', collect)
+    R.evict_all()
+    assert len(calls) == 2 and R.HIST == was
+
+
 def test_evdict(heap, env, monkeypatch):
     monkeypatch.setattr(R, 'EVDICT', 1)
     m = R.need('lc')
@@ -1331,3 +1380,49 @@ def test_real_printer_answer_path_has_no_stage_6(env, monkeypatch):
     assert r[:2] == ('ans', old)
     assert txt('ans()+0') == '16'                  # Ans is the newest answer, a=3 applies
     clean()
+
+
+def test_moving_the_live_objects_in_mid_command_changes_no_answer(heap, env, monkeypatch):
+    """need() moves the session's texts and the command's nodes before each import. Here every
+    second import then fails for lack of memory: same nodes, same session, same answers as in a
+    session that never moves anything (the native suite ui_moves does it with the real packs)."""
+    lines = ('2=>a', 'f(x)=a*x+1', 'xint(f(a)+x)', 'x^2=>b', 'xd(ans()+f(3))', 'xint(b)', 'ans()+a')
+
+    def session():
+        for line in lines:
+            R.evict_all()
+            for k in ('la', 'lc', 'ld'):    # idle families, which give way when an import fails
+                R.need(k)
+            ev(line)
+        return [list(e) for e in R.HIST], R.ANS, dict(R.VARS), repr(R.FUNCS)
+
+    moved, failed = [], []
+    squeeze = R.squeeze
+
+    def watched():
+        was = (list(K.N[:K.NN]), [list(e) for e in R.HIST], R.ANS, dict(R.VARS), R.LINE)
+        squeeze()
+        assert was == (K.N[:K.NN], R.HIST, R.ANS, R.VARS, R.LINE)
+        for i in range(K.BASE, K.NN):   # an equal tuple still finds its node
+            assert K.N[i][0] == K.DEAD or K.mk(K.N[i]) == i
+        moved.append(K.NN > K.BASE)
+
+    monkeypatch.setattr(R, 'squeeze', lambda: None)
+    want = session()
+    del R.HIST[:]
+    R.VARS.clear()
+    R.FUNCS.clear()
+    monkeypatch.setattr(R, 'ANS', None)
+    monkeypatch.setattr(R, 'squeeze', watched)
+    real = __import__
+
+    def limited(name, *rest):
+        if name.startswith('fk_x') and name not in sys.modules and len(moved) % 2 and \
+                name not in failed:
+            failed.append(name)
+            raise MemoryError()
+        return real(name, *rest)
+
+    monkeypatch.setattr(R, '__import__', limited, raising=False)
+    assert session() == want
+    assert any(moved) and failed
