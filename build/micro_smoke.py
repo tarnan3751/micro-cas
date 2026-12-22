@@ -471,6 +471,113 @@ print('UI RESTART PASS: %d restarts; normal quit' % len(DONE))
            rows=repr(['2', 'f(x) defined'] + [a for _, a in cases if a is not None]))
 
 
+# run.squeeze moves the live session (docs/notes/FASTBOOT.md) in the middle of commands. Every call
+# is wrapped: the history, Ans, variables, functions, steps, the line being edited and all nodes
+# must read the same after it as before, and the first import after every third call fails for lack
+# of memory. MOVES_LINE is typed with a relocation of everything between any two keys.
+MOVES_CASES = (
+    ('2=>a', '2'),
+    ('f(x)=a*x+1', 'f(x) defined'),
+    ('integrate(x^2,x,0,a)', '8/3'),
+    ('diff(f(x)*sin(x),x)', '(2*x+1)*cos(x)+2*sin(x)'),
+    ('', None),
+    ('solve(x^2-5x+6,x)', 'x=2,x=3'),
+    ('simplify(sin(x)^2+cos(x)^2)', '1'),
+    ('integrate(x*e^x,x)', 'x*e^x-e^x'),
+    ('', None),
+    ('x^2=>b', 'x^2'),
+)
+MOVES_LINE = ('f(3)+a', '9')
+MOVES_LAST = ('ans()+f(a)', '14')
+
+
+def moves_ui(names):
+    """One session in which every relocation is compared and imports fail right after some."""
+    sys.path.insert(0, str(ROOT / 'tests/support'))
+    import keyscript
+    keys = []
+    for command, answer in MOVES_CASES:
+        keys.extend(keyscript.parse(command + '{enter}'))
+        if answer is None:
+            keys.extend(keyscript.parse('{down}{clear}'))
+    first = len(keys)
+    keys.extend(keyscript.parse(MOVES_LINE[0] + '{enter}'))
+    last = len(keys)
+    keys.extend(keyscript.parse(MOVES_LAST[0] + '{enter}{2nd,mode}'))
+    assert all(type(key) is int for key in keys)
+    rows = [a for _, a in MOVES_CASES + (MOVES_LINE, MOVES_LAST) if a is not None]
+    dev = dict((n, repr(names.get(n, n))) for n in (
+        'R', 'HIST', 'ANS', 'VARS', 'FUNCS', 'SET', 'STEPS', 'LINE', 'CUR', 'NN', 'N',
+        'squeeze', 'evict_all'))
+    return '''import sys
+import gc
+import ti_system as TS
+import ti_draw as G
+TS.KEYS={keys}
+CALLS=[0]*6     # relocations, with nodes, history texts moved, failed imports, while typing, restarts
+ARM=[0]
+SEEN=[]
+_import=__import__
+def fail(n,*a):
+    if ARM[0]:
+        ARM[0]=0
+        CALLS[3]+=1
+        raise MemoryError()
+    return _import(n,*a)
+def hook():
+    u=sys.modules['CASUI']
+    r=getattr(u,{R})
+    if r is None or r in SEEN:
+        return
+    SEEN.append(r)
+    k=sys.modules['CASK1']
+    old=getattr(r,{squeeze})
+    def text():
+        h=getattr(r,{HIST})
+        return repr((h,getattr(r,{ANS}),sorted(getattr(r,{VARS}).items()),
+            sorted(getattr(r,{FUNCS}).items()),getattr(r,{SET}),getattr(r,{STEPS}),
+            getattr(r,{LINE}),getattr(u,{LINE}),getattr(u,{CUR})))
+    def nodes():
+        return repr(getattr(k,{N})[:getattr(k,{NN})])
+    def moved():
+        h=getattr(r,{HIST})
+        a=(text(),nodes())
+        i=[id(e[1]) for e in h]
+        old()
+        assert (text(),nodes())==a,'the session changed'
+        CALLS[0]+=1
+        CALLS[1]+=getattr(k,{NN})>20
+        CALLS[2]+=i!=[id(e[1]) for e in h]
+        if CALLS[0]%3==0:
+            ARM[0]=1
+    setattr(r,{squeeze},moved)
+    setattr(r,'__import__',fail)
+_wait=TS.wait_key
+def wait():
+    if G.ERROR=='Restarting engine...':     # two failed imports in one command: allowed here
+        G.ERROR=None
+        CALLS[5]+=1
+    hook()
+    r=getattr(sys.modules['CASUI'],{R})
+    ARM[0]=0
+    if r is not None and {first}<TS.POS<{last}:
+        CALLS[4]+=1
+        getattr(r,{evict_all})()
+        ARM[0]=0
+    return _wait()
+TS.wait_key=wait
+import CAS
+assert TS.POS==len(TS.KEYS),'key replay did not finish'
+assert G.ERROR is None,G.ERROR
+rows=[e[1] for e in getattr(CAS.R,{HIST})]
+assert rows=={rows},rows
+assert getattr(CAS.R,{VARS})=={{'a':'2','b':'x^2'}} and list(getattr(CAS.R,{FUNCS}))==['f']
+print('relocations %d, with nodes %d, history texts moved %d, failed imports %d, typing %d, restarts %d' % tuple(CALLS))
+assert min(CALLS[:5])>0,CALLS
+print('UI MOVES PASS: the session is the same after every relocation; normal quit')
+'''.format(keys=repr(tuple(keys)), first=first, last=last, rows=repr(rows), **dev)
+
+
 # The interned-name pool (docs/notes/STEPS.md, "The name pool"): MicroPython allocates one block of
 # 5,136 bytes when name 1,261 is interned, for good and wherever it fits, so no session may reach
 # that name. This one opens a steps screen, loads every pack and interns every one-character
@@ -662,6 +769,7 @@ def prepare(dist, output, archive=None):
         'ui_long.py': long_ui(names),
         'ui_new.py': long_ui(names, NEW_CASES, 'UI NEW'),
         'ui_restart.py': restart_ui(names),
+        'ui_moves.py': moves_ui(names),
         'names.py': names_ui(sorted(name[:-3] for name in meta['files'] if name != 'CAS.py')),
         'lookups.py': lookups_ui(meta),
     }
@@ -714,7 +822,7 @@ def main(argv=None):
     parser.add_argument('--heap', type=int, default=512000,
                         help='native MicroPython heap bytes (default 512000 = 500 KiB)')
     parser.add_argument('--suite', choices=('all', 'ui', 'ui_calculus', 'ui_definite', 'ui_edit', 'ui_steps',
-                                                'ui_steps_session', 'ui_ode', 'ui_long', 'ui_new', 'ui_restart', 'names',
+                                                'ui_steps_session', 'ui_ode', 'ui_long', 'ui_new', 'ui_restart', 'ui_moves', 'names',
                                                 'probe', 'startup', 'lookups'),
                         default='all')
     args = parser.parse_args(argv)
