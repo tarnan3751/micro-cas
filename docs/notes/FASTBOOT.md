@@ -578,6 +578,49 @@ up none of 32 runs restarts, and 4 of 8 still do at 173,360, each with every ans
 without steps, 15 of them `desolve`, never restart from 173,360 up, as before the change of `desolve`.
 The largest reloaded block is now `ui.redraw` (2,947 bytes, CASUX). Native runs, not hardware evidence.
 
+### Moving the live objects out of the way (2026-12-22)
+
+**What a failed session looked like.** A copy of the pinned cas32 that prints every failed allocation
+(size, free bytes, largest run) and dumps the heap was run over the failing cells of 6 heavy suites. Of 56
+sessions that restarted the engine, 31 failed on the largest function of the printer (1,915 or 2,249 B)
+or the layout pack (1,870 or 2,947 B) with 27 to 63 KB free and no run over 2,848 B. 10 failed on a
+function of CASAX (898 to 1,224 B) in the steps of a differential equation, with 15 to 18 KB free. The other
+15 were steps of an integral with under 8 KB left: exhaustion, which no reload cures.
+
+The free memory was cut up by small live objects: Ans and the texts of the history, made while packs lay
+below them, the nodes of the running command, and CASAX and CASNF, which `run.room` left loaded in its last
+try. Names cut it up as well, but an interned name cannot move.
+
+**Change** (`src/run.py`).
+
+- `squeeze()` replaces the texts of the history, Ans and every node above `K.BASE` with an equal copy.
+  First fit puts the copies into the lowest holes, and the collection after it frees the originals. Code
+  refers to nodes by id and to the session by name, so nothing notices. `need` calls it before each
+  import, `evict_all` when the heap is empty.
+- The second try of `room` is `evict_all`, so the aux packs give way too.
+- The two eviction ladders of `need` are one function, `ease`, which keeps `run` inside its line budget.
+
+No pack is dropped earlier than before and no command runs more often: `go` still has its one retry, and
+the launcher its one restart.
+
+**Measured**, plain cas32 with `setarch -R`, passing layouts of 8 (a restart counts as a failure), before ->
+after. Native runs, not hardware evidence. The rows not listed passed 8 of 8 before; those run so far still do.
+
+| suite | 144,336 | 148,432 | 152,528 | 156,624 | 160,720 | 164,816 | 168,912 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `ui_steps` | | | 0 -> 8 | 7 -> 8 | 8 -> 8 | 8 -> 8 | 7 -> 8 |
+| `ui_steps_session` | 7 -> 8 | 8 -> 8 | 1 -> 8 | 8 -> 8 | | | |
+| `ui_long` | 0 -> 8 | 0 -> 8 | 8 -> 8 | 5 -> 8 | | | |
+| `ui_calculus` | 7 -> 4 | | 8 -> 8 | 8 -> 8 | 8 -> 8 | 8 -> 8 | 8 -> 8 |
+| `ui_definite` | 7 -> 8 | | | | | | |
+| `ui_ode` | | | | 0 -> 1 | 6 -> 8 | 7 -> 8 | 8 -> 8 |
+
+The one row that lost is `ui_calculus` at 144,336: the retry of `integrate(1/(2+cos(x)),x,0,2*pi)` stops with
+4 KB free, so it is out of memory and not in pieces.
+
+Archive imports per session, at the gate heaps: `ui_ode` 182 -> 161, `ui_long` 125 -> 123, `ui_steps_session` 85 ->
+82, `ui_definite` 56 -> 61, `ui`, `ui_edit`, `ui_calculus` and `ui_steps` unchanged.
+
 ### Steps (2026-11-14)
 
 Step-by-step working ([STEPS.md](STEPS.md)) adds four packs that only a steps job imports:
