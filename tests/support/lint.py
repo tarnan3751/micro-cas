@@ -29,7 +29,7 @@ SRC = os.path.join(ROOT, 'src')
 # src module -> the fixed import alias every module uses for it. Parts (section 4.3) take the
 # family's alias plus B, C or D: polyb -> POB, factord -> FAD.
 ALIASES = {
-    'node': 'K', 'parse': 'P', 'printer': 'PR', 'alg': 'A', 'run': 'R', 'draw': 'D',
+    'node': 'K', 'parse': 'P', 'tmpl': 'TP', 'printer': 'PR', 'alg': 'A', 'run': 'R', 'draw': 'D',
     'ui': 'U', 'rules': 'RU', 'poly': 'PO', 'norm': 'NO', 'ident': 'ID', 'factor': 'FA',
     'solve': 'SO', 'forms': 'FO', 'diff': 'DF', 'grad': 'GR', 'series': 'SE', 'limit': 'LI',
     'integ': 'IN', 'itab': 'IT', 'integ2': 'I2', 'integ3': 'I3', 'defint': 'DI',
@@ -39,11 +39,11 @@ ALIASES = {
 }
 ENTRY = ('casevo',)
 # Resident modules (class R); every other module of the map is lazy (L or U).
-RESIDENT = ('node', 'parse', 'printer', 'alg', 'run', 'draw', 'ui')
+RESIDENT = ('node', 'parse', 'tmpl', 'printer', 'alg', 'run', 'draw', 'ui')
 # Only these import ti_* (section 4.2); parts of menu count as menu.
 UI_MODULES = ('ui', 'draw', 'menu', 'menub', 'stepview', 'casevo')
 # Modules where '/' is banned (exact arithmetic; section 17.4). Parts are included by family.
-EXACT_MODULES = ('node', 'parse', 'run', 'rules', 'poly', 'norm', 'ident', 'factor', 'solve',
+EXACT_MODULES = ('node', 'parse', 'tmpl', 'run', 'rules', 'poly', 'norm', 'ident', 'factor', 'solve',
                  'diff', 'grad', 'series', 'integ', 'itab', 'integ2', 'integ3', 'forms', 'sums',
                  'ode', 'ode2', 'sdiff', 'tangent', 'sint', 'salg', 'sexp', 'slim', 'sode', 'ineq', 'number',
                  'system')

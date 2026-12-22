@@ -3,6 +3,7 @@
 import node as K
 import alg as A
 import parse as P
+import tmpl as TP
 import run as R
 
 MAXDEG = 12
@@ -47,7 +48,7 @@ def dense(e, x, cap=24):                                        #@L 4
 def template(s, x, a=0, b=0, c=0, u=0, v=0, w=0):               #@L 3
     env = [u, v, w, a, b, c] + [0] * (P.NSLOT - 6)
     env[P.XSLOT] = x
-    return P.inst(P.tcode(s), env)
+    return TP.fill(TP.post(s), env)
 
 
 
@@ -145,10 +146,11 @@ def g_trig(f, x, depth=0):                                      #@L 2
                 integrals = [x, r[0]]
                 for n in range(2, p[1] + 1):
                     if base[0] in (K.TAN, K.COT):
-                        s = ('1' if base[0] == K.TAN else '-1') + '*V^(W-1)/(A*(W-1))-U'
+                        s = '1*V^(W-1)/(A*(W-1))-U' if base[0] == K.TAN else '-1*V^(W-1)/(A*(W-1))-U'
+                    elif base[0] == K.SEC:
+                        s = '1*V^(W-2)*tan(B)/(A*(W-1))+(W-2)*U/(W-1)'
                     else:
-                        name = 'tan' if base[0] == K.SEC else 'cot'
-                        s = ('1' if base[0] == K.SEC else '-1') + '*V^(W-2)*' + name + '(B)/(A*(W-1))+(W-2)*U/(W-1)'
+                        s = '-1*V^(W-2)*cot(B)/(A*(W-1))+(W-2)*U/(W-1)'
                     integrals.append(template(s, x, lin[0], base[1], u=integrals[n - 2], v=pairs[0], w=K.num(n)))
                 yield (K.mul_(coef, [(integrals[-1], K.ONE)]), K.ZERO)
                 return

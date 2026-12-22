@@ -7,6 +7,7 @@
 import node as K
 import alg as A
 import parse as P
+import tmpl as TP
 import run as R
 
 MAXSTEPS = 24       # steps kept: a walk stops there, the answer still follows
@@ -162,8 +163,8 @@ def g_walk(args, ctx):                                          #@L 2
             if t[1] != x:               # f(g)' = f'(g)*g'
                 title = 'Chain rule'
                 env = [0] * P.NSLOT
-                env[P.WSLOT['U'][0]] = t[1]
-                r = K.mul_(K.ONE, [(P.inst(P.tcode(DF.DT[op]), env), K.ONE),
+                env[0] = t[1]               # U
+                r = K.mul_(K.ONE, [(TP.fill(TP.post(DF.DT[op]), env), K.ONE),
                                    (call('diff', (t[1], x)), K.ONE)])
                 new.append(t[1])
         if r is None:

@@ -4,6 +4,7 @@
 import node as K
 import alg as A
 import parse as P
+import tmpl as TP
 import run as R
 
 # Templates take U in the same real/radian node algebra as the parser. Degree mode
@@ -88,8 +89,8 @@ def g_deriv(e, x):                                              #@L 2
                     r = K.mul_(K.ONE, [(d[K.N[t[1]][1]], K.ONE), (K.N[t[1]][1], K.MONE)])
                 else:
                     env = [0] * P.NSLOT
-                    env[P.WSLOT['U'][0]] = t[1]
-                    r = K.mul_(K.ONE, [(d[t[1]], K.ONE), (P.inst(P.tcode(DT[op]), env), K.ONE)])
+                    env[0] = t[1]                   # U
+                    r = K.mul_(K.ONE, [(d[t[1]], K.ONE), (TP.fill(TP.post(DT[op]), env), K.ONE)])
         elif op == K.CALL and K.N[t[1]][1] in ('integrate', 'int') and len(t) in (4, 6):
             f, v = t[2], t[3]
             if K.N[v][0] != K.SYM:

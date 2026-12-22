@@ -539,6 +539,9 @@ Causes and changes, all in the build tables except the last:
   and every cached family. `ROOMCOST` is 1.8 times the bytecode (was 1.4), and the
   largest functions of CASIN and CASUX load first.
 - **`parse.approx`** (the decimals of numeric roots) is in CASAX: in CASIN it loaded the parser in mid-solve.
+- **The lexer and the shunting-yard** (`parse.lex`, `rpn`, `classify`, `iscall`, `numval`) are in CASIN, not in
+  the core: rules and templates are compact codes in the packs (DESIGN 7.8), so no computation parses. CASUX
+  has a second copy for `draw.layout`, which reads each answer's text after CASIN has given way.
 - **The closed forms** of `integ2c` are a pack of their own, `integ2d`. The steps of `integrate(1/(x^4+1),x)`
   load the quartic at their tightest point and paid 3 KB for code they never call.
 

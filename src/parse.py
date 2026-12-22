@@ -1305,7 +1305,8 @@ def tcode(s):                                                   #@L 5
 
 
 def inst(code, env):                                            #@L 4
-    """Builds tcode RPN with the constructors (DESIGN 7.8, 9.6). env None: pattern mode, and
+    """The general form of tmpl.fill, on the desktop only (manifest DESKTOP): the reference that
+    tests/test_preparse.py compares fill with, string by string. Builds tcode RPN with the constructors (DESIGN 7.8, 9.6). env None: pattern mode, and
     each rule letter of WSLOT becomes the leaf (WILD, slot, constraint); x is the slot XSLOT,
     which the matcher binds first. env a slot list (NSLOT ids): template mode, and a letter is
     its bound id (0: CasError). Lowercase names are literal: constants or symbols. Functions:

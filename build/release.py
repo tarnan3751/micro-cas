@@ -29,6 +29,7 @@ sys.path.insert(0, str(HERE))
 import archive
 import bundle
 import packs
+import preparse
 import shrink
 import transfer
 
@@ -88,7 +89,8 @@ def _levels(man, meta, mapping, dist):
         for fn, level in rows.items():
             renamed = meta['renames'].get('%s.%s' % (device, fn), fn)
             pack = meta['place'].get('%s.%s' % (device, fn), meta['owner'][device])
-            out.setdefault(pack, {})[mapping.get(renamed, renamed)] = level
+            for p in [pack] + meta['copies'].get('%s.%s' % (device, fn), []):
+                out.setdefault(p, {})[mapping.get(renamed, renamed)] = level
     return out
 
 
@@ -126,7 +128,9 @@ def prepare(dist, man=None):
     entry = man.ENTRY[1]
     clients = {entry: device.pop(entry),
                'CVTEST': (ROOT / 'probe/CVTEST.py').read_text('ascii')}
+    device, templates = preparse.convert(device, man)
     pack_sources, client_sources, meta = packs.merge(device, man, clients)
+    meta['templates'] = templates
     runpack = meta['owner']['CVRUN']
     # parse.SESS holds the run module (set by ui.engine and CVTEST): command dispatch through
     # it is a registry lookup, as in v1's explicit seed.

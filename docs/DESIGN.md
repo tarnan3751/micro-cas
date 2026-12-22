@@ -240,6 +240,7 @@ written as parts (§4.3).
 | `casevo.py` | `CAS` | entry | – | Imports resident modules leaf-first. Runs the event loop at module level. | 30 | 1 | UI |
 | `node.py` | `CVNODE` | R | `K` | Intern table, regions, number kernels, constructors (`add_`, `mul_`, `fn_`, `rel_`, `neg_`, `absn`), radicals, special values, the ∞ folding table, exceptions, `ESC` poll hook | 520 | 11 | T1 |
 | `nodeb.py` | `CVNODEB` | R | `KB` | Powers too large to fold (§6.1): the fold rule, `huge`, `nval`, the sum, ln and kernel rules. Imported by `node`; on the calculator an aux pack (`CASBIG`) loaded on first use | 320 | 8 | T1 |
+| `tmpl.py` | `CVTMPL` | R | `TP` | Templates and rules as compact codes: `fill`; `post` (desktop) | 100 | 4 | T1 |
 | `parse.py` | `CVPARSE` | R | `P` | Lexer, TI rewrite, name cutter, implicit `*`, token-level macro/variable expansion, shunting-yard, `inst`, `g_eval` | 420 | 9 | T1 |
 | `printer.py` | `CVPRINT` | R | `PR` | 1D printer, display order, decimal formatter, messages | 330 | 7 | T1 |
 | `alg.py` | `CVALG` | R | `A` | `postorder`, `subst`, predicates (`linear`, `quadratic`, `split_const`, `degree`, `simplify_candidate`), `size`, numeric evaluator `nev`, numeric zero probe | 300 | 7 | T1 |
@@ -1287,6 +1288,14 @@ value stack of ids. It calls only constructors: `mul_`, `fn_` and `rel_` (L5), a
   (rule lint, §20.3).
 - `inst` has no angle mode and runs no commands. It is never used to re-parse answer text; the
   round-trip test uses `g_eval` in inert mode.
+
+**Compact codes (`src/tmpl.py`, CVTMPL).** The engine builds templates and rules with
+`tmpl.fill(tmpl.post(s), env)`: `post` gives the RPN of `s` as bytes, one per item, and `fill` (L4) is
+`inst` for such a code (the same constructors in the same order, so the same nodes). `build/preparse.py`
+runs `post` at build time over the tables and functions named in the manifest's `TEMPLATES`, so in the
+packs every constant template is its code already and `lex` and `rpn` are not needed during a computation.
+`post`, `tcode` and `inst` stay on the desktop (manifest `DESKTOP`); `tests/test_preparse.py` compares
+`fill(post(s))` with `inst(tcode(s))` for every string.
 
 **`g_eval(code, ctx)` (L2 generator, CVPARSE).** Evaluates user input.
 

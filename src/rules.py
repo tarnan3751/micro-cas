@@ -7,6 +7,7 @@
 import node as K
 import alg as A
 import parse as P
+import tmpl as TP
 import run as R
 
 VIEW = -1           # the bucket of view-aware rules (ADD, MUL or wildcard heads, 9.4)
@@ -31,7 +32,7 @@ def rset(name):                                                 #@L 3
     al = []
     j = 1 if type(data[0]) is tuple else 0
     while j < len(data):
-        p = P.inst(P.tcode(data[j]), None)
+        p = TP.fill(TP.post(data[j]), None)
         r = [p, data[j + 1], data[j + 2]]
         al.append(r)
         h = K.N[p][0]
@@ -60,11 +61,10 @@ def guard_ok(guard, env):                                       #@L 3
     # is near 0, for the calling generator to settle exactly.
     if not guard:
         return 1
-    soft = guard[0] == '~'
-    if soft:
-        guard = guard[1:]
+    guard = TP.post(guard)
+    soft = guard[0] == TP.C_SOFT
     try:
-        g = P.inst(P.tcode(guard), env)
+        g = TP.fill(guard, env)
     except K.CasSoft:
         return 0
     t = K.N[g]

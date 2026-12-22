@@ -6,22 +6,23 @@ import math
 import node as K
 import alg as A
 import parse as P
+import tmpl as TP
 import run as R
 
 # f(u) = T -> u in INV[f][0] when the guard INV[f][1] holds (T is the rule slot P.TSLOT)
-INV = {K.SIN: (('asin(T)', 'pi-asin(T)'), 'abs(T)<=1'),
-       K.COS: (('acos(T)', '2*pi-acos(T)'), 'abs(T)<=1'),
+INV = {K.SIN: (('asin(T)', 'pi-asin(T)'), '~abs(T)<=1'),
+       K.COS: (('acos(T)', '2*pi-acos(T)'), '~abs(T)<=1'),
        K.TAN: (('atan(T)', 'atan(T)+pi'), ''),
-       K.SEC: (('acos(1/T)', '2*pi-acos(1/T)'), 'abs(T)>=1'),
-       K.CSC: (('asin(1/T)', 'pi-asin(1/T)'), 'abs(T)>=1'),
+       K.SEC: (('acos(1/T)', '2*pi-acos(1/T)'), '~abs(T)>=1'),
+       K.CSC: (('asin(1/T)', 'pi-asin(1/T)'), '~abs(T)>=1'),
        K.COT: (('pi/2-atan(T)', '3*pi/2-atan(T)'), ''),
-       K.ASIN: (('sin(T)',), 'abs(T)<=pi/2'),
-       K.ACOS: (('cos(T)',), 'T>=0,T<=pi'),
-       K.ATAN: (('tan(T)',), 'abs(T)<pi/2'),
+       K.ASIN: (('sin(T)',), '~abs(T)<=pi/2'),
+       K.ACOS: (('cos(T)',), '~T>=0,T<=pi'),
+       K.ATAN: (('tan(T)',), '~abs(T)<pi/2'),
        K.SINH: (('ln(T+sqrt(T^2+1))',), ''),
-       K.TANH: (('ln((1+T)/(1-T))/2',), 'abs(T)<1'),
+       K.TANH: (('ln((1+T)/(1-T))/2',), '~abs(T)<1'),
        K.LN: (('e^T',), ''),
-       K.ABS: (('T', '-T'), 'T>=0')}
+       K.ABS: (('T', '-T'), '~T>=0')}
 TWOPI = 2.0 * math.pi
 
 
@@ -167,14 +168,13 @@ def g_inv(k, T, x, dep, md):                                    #@L 2
         if ent is None:
             raise K.CasSoft(SO.M_CANT)
         u = t[1]
-        env = [0] * P.NSLOT
-        env[P.TSLOT] = T
+        env = [0] * P.TSLOT + [T]       # (T is the last slot)
         if not K.V[T]:                  # the sum form of a constant: fn_ finds special values
             try:
                 env[P.TSLOT] = R.MODS['norm'].normal(T, 1)
             except K.CasError:
                 pass
-        ok = R.MODS['rules'].guard_ok('~' + ent[1], env) if ent[1] else 1
+        ok = R.MODS['rules'].guard_ok(ent[1], env)
         if type(ok) is tuple:                           # near 0: the exact test (9.7)
             ok = R.MODS['norm'].normal(ok[2]) == K.ZERO and (ok[1] == K.EQ or ok[1] == K.LE)
         if not ok:
@@ -182,7 +182,7 @@ def g_inv(k, T, x, dep, md):                                    #@L 2
             return
         ws = []
         for s in ent[0]:
-            ws.append(P.inst(P.tcode(s), env))
+            ws.append(TP.fill(TP.post(s), env))
         ab = A.linear(u, x) if K.SIN <= t[0] <= K.COT else None
         a = nv(ab[0]) if ab is not None and ab[0] != K.ZERO else None
         b = nv(ab[1]) if a else None

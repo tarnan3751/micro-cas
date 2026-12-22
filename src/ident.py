@@ -10,6 +10,7 @@
 import node as K
 import alg as A
 import parse as P
+import tmpl as TP
 import run as R
 
 MAXPASS = 8         # rewrite passes (10.7)
@@ -98,7 +99,7 @@ def g_rewrite(root, rs, x, budget):                             #@L 2
                         ok = R.MODS['norm'].normal(ok[2]) == K.ZERO and (
                             ok[1] == K.EQ or ok[1] == K.LE)
                     if ok:
-                        r = P.inst(P.tcode(rhs), env)
+                        r = TP.fill(TP.post(rhs), env)
                     env = [0] * P.NSLOT
                     env[P.XSLOT] = x
                     k += 1

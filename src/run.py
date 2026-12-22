@@ -13,6 +13,7 @@ import sys
 import node as K
 import parse as P
 import printer as PR
+import tmpl as TP
 
 # -- the command registry (DESIGN 15.1) ------------------------------------------------------------
 # name: (family key, generator, min args, max args, flags, rule sets compiled at start).
@@ -753,6 +754,8 @@ def last(job, code, tk, ks, rs):                                #@L 3
     if job[0] != 'eval' and not STEPS:
         raise K.CasError(M_NOSTEPS)
     ctx = [1 if FLAGS & F_DEG else 0, None, 0, 0]
+    if STEPS and STEPS[0] == 'solve':    # (no parser is loaded during the walk)
+        ctx.append(TP.answer(HIST[FORMINDEX]))
     for it in code:                  # the commands of the line
         if it[0] == 'F':
             f = ALIAS.get(it[1], it[1])

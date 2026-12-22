@@ -34,6 +34,7 @@ MODULES = (
     ('nodeb',     'CVNODEB',   'R',   320,        8),
     ('alg',       'CVALG',     'R',   885,       20),   # + given, the substitution checks (CASAX)
     ('parse',     'CVPARSE',   'R',   1425,       39),   # + desolve, bars and putin, the substitutions (CASIN)
+    ('tmpl',      'CVTMPL',    'R',   105,       4),    # templates and rules as compact codes
     ('printer',   'CVPRINT',   'R',   905,       22),   # + series in powers of x-a (T1.7.md)
     ('run',       'CVRUN',     'R',   745,       28),   # + the names of other systems in start (CASIN), the loader rows of the new packs, memory-failure recovery (sweep), the steps job, the collection limit
     ('draw',      'CVDRAW',    'R',   1075,      28),   # + the MathPrint layout (MATHPRINT.md 5)
@@ -166,13 +167,14 @@ del _f, _p
 PACKS = (
     ('CASUI', ('draw', 'ui'), 'ui'),
     ('CASK1', ('node', 'alg'), 'core'),
-    ('CASK2', ('parse', 'run'), 'core'),
+    ('CASK2', ('parse', 'tmpl', 'run'), 'core'),
     # Soft packs stay cached but give way when a computation needs memory (one reload later).
     # Their largest functions come first: each is one block, and free memory is least cut up then.
     ('CASIN', ('run.start', 'run.last', 'run.spell', 'parse.ti_rewrite', 'parse.expand_names', 'parse.putin',
                'parse.ti_implicit', 'parse.fnpre', 'parse.fnin', 'parse.mclose', 'parse.cutname',
                'parse.scan', 'parse.untok', 'parse.tokens', 'parse.hides', 'parse.bars',
-               'parse.desolve'), 'soft'),
+               'parse.desolve', 'parse.lex', 'parse.rpn', 'parse.classify', 'parse.iscall',
+               'parse.numval', 'tmpl.answer', 'run.okname'), 'soft'),
     ('CASPR', ('printer',), 'soft'),
     # Computation helpers that never reach the loader (alg imports only node): loaded on first
     # use, and the last code to give way when a family needs memory.
@@ -180,7 +182,8 @@ PACKS = (
                'alg.nprog', 'alg.nrun', 'alg.ntol', 'alg.pco', 'alg.quadratic', 'alg.rebuild',
                'alg.size', 'alg.split_const', 'alg.subst', 'alg.given',
                # the decimals of numeric roots: in CASIN, they loaded the parser in mid-solve
-               'parse.approx'), 'aux'),
+               # a decimal input needs exact, then approx for its result
+               'parse.approx', 'parse.exact'), 'aux'),
     # Powers too large to fold (DESIGN 5.3, 6.1): node calls it only for a giant power, or once
     # a command has built one (K.HUGE), so a session without one never loads it.
     ('CASBIG', ('nodeb',), 'aux'),
@@ -259,6 +262,26 @@ PACKS = (
     ('CASSTV', ('stepview',), 'family'),
 )
 PACKMAX = 60000
+# Second copies: pack -> placed functions that this pack also gets, and calls in place of the one
+# in their own pack (PACKS, one place each). draw.layout reads each answer's text after the input
+# pack (CASIN) has given way, and must not load it again for that.
+COPIES = {
+    'CASUX': ('parse.lex', 'parse.rpn', 'parse.classify', 'parse.iscall', 'parse.numval'),
+}
+# Constant templates and rules, by src module: tables, and functions with templates in their code.
+# build/preparse.py writes the strings of these as compact codes (tmpl.post) and removes the
+# calls of post, so that no computation needs the lexer.
+TEMPLATES = {
+    'ident': ('TAN2SINCOS', 'TRIGSIN', 'TRIGCOS', 'TLIN', 'PYTH', 'LNCOLLECT', 'LNEXPAND', 'EXPMERGE'),
+    'itab': ('ITAB',),
+    'diff': ('DT',),
+    'solvee': ('INV',),
+    'integ2': ('g_tabular', 'g_trig'),
+    'integ2b': ('g_rational',),
+}
+# Left out of every pack: what only the build and the desktop tests run. Code that would reach
+# one of these from a pack stops the build.
+DESKTOP = ('tmpl.post', 'tmpl.POSTED', 'parse.tcode', 'parse.inst', 'parse.WSLOT')
 # Packs built tight (build/packs.py): a function that names a never-unloaded
 # pack 3+ times reads it through a local alias, ints bound once at module level are read as
 # literals, HOTBUILTINS are bound as pack globals (a builtin lookup otherwise misses the module

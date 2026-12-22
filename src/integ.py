@@ -4,6 +4,7 @@
 import node as K
 import alg as A
 import parse as P
+import tmpl as TP
 import run as R
 
 EXTRA = (('int2', 'g_tabular'), ('int2', 'g_trig'), ('int2b', 'g_rational'),
@@ -49,7 +50,7 @@ def g_table(f, x, depth=0):                                     #@L 2
             if type(ok) is tuple:
                 ok = R.MODS['norm'].normal(ok[2]) == K.ZERO and ok[1] in (K.EQ, K.LE)
             if ok:
-                F = P.inst(P.tcode(rhs), env)
+                F = TP.fill(TP.post(rhs), env)
                 good = yield g_check(F, K.ZERO, f, x)
                 if good:
                     yield (F, K.ZERO)

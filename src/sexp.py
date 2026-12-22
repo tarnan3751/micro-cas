@@ -136,13 +136,10 @@ def g_solve(l, r, x, ctx, out):                                 #@L 2
         l, r = l
     ls = ([], [])
     v = peel(l, r, x, out, ls)
-    e = R.HIST[R.FORMINDEX]
-    s = e[5][0][1] if e[5] else e[1]
-    s = s[s.find('=') + 1:]
-    if v is None or ',' in s or '=' in s:           # (several answers)
+    if v is None or not ctx[4]:         # (no single answer: run.last)
         yield None
         return
-    z = yield P.g_eval(P.rpn(P.lex(s)), [ctx[P.X_DEG], None, 0, 1])
+    z = yield P.g_eval(ctx[4], [ctx[P.X_DEG], None, 0, 1])
     v = A.subst(v, tuple(ls[0]), tuple(ls[1]))
     if K.V[v] or K.V[z]:
         ok = A.nprobe(v, z) == A.LIKELY
