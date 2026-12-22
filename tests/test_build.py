@@ -433,9 +433,10 @@ def test_closure_is_leaf_first_and_ends_with_the_family():
     assert cl['solve'] == ('poly', 'rules', 'ident', 'norm', 'fact', 'solve')
     assert cl['def'] == ('itab', 'rules', 'poly', 'ident', 'norm', 'diff', 'int', 'def')
     merged = bundle.closure(DEPS_15_1, bundle.families(man), man.FAMILY)
-    assert merged['norm'] == ('norm',)             # a part needing its own family is no edge
-    assert merged['solve'] == ('norm', 'fact', 'solve')
-    assert merged['def'] == ('norm', 'int', 'def')   # int2b (fact) is loaded on demand
+    # a part needing its own family is no edge; ident (the identity rewriter) is a family
+    assert merged['norm'] == ('ident', 'norm')
+    assert merged['solve'] == ('ident', 'norm', 'fact', 'solve')
+    assert merged['def'] == ('ident', 'norm', 'int', 'def')   # int2b (fact) is loaded on demand
     for fam, c in cl.items():
         assert c[-1] == fam
         seen = set()
@@ -453,7 +454,7 @@ def test_desktop_tables_for_run_py(tmp_path):
     assert t['DEV']['int'] == 'integ' and t['DEV']['polyb'] == 'polyb'
     assert t['DEV']['catb'] == 'catalogb' and 'node' not in t['DEV']
     assert t['PARTS'] == man.PARTS and t['FAMILY'] == man.FAMILY
-    assert t['CLOSURE']['solve'] == ('norm', 'fact', 'solve')
+    assert t['CLOSURE']['solve'] == ('ident', 'norm', 'fact', 'solve')
     assert 'CLOSURE' not in bundle.desktop_tables(man)
     # the command line reads DEPS from src/run.py
     src = tmp_path / 'src'
@@ -465,7 +466,7 @@ def test_desktop_tables_for_run_py(tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     ns = {}
     exec(p.stdout, ns)
-    assert ns['CLOSURE']['fact'] == ('norm', 'fact')
+    assert ns['CLOSURE']['fact'] == ('ident', 'norm', 'fact')
     assert ns['DEV'] == t['DEV'] and ns['PARTS'] == man.PARTS
 
 

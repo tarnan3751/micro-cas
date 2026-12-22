@@ -886,3 +886,38 @@ def test_commands_in_strict_depth_mode():
     for s in ('simplify(sin(x)^4-cos(x)^4)', 'expand((x+y)^3)', 'together(1/(x+1)+1/(x-1))',
               'simplify(1/(1+sqrt(2)))'):
         assert go(s)[0] == 'ans', s
+
+
+# -- the identity rewriter's own family (CASIDN) ------------------------------------------------
+
+@pytest.mark.parametrize('text', [
+    'sin(x)', 'x^5*sin(x)', 'sin(x)-x*cos(x)', 'sin(x)/x', 'e^x*cos(2x)', '3sin(y)+cos(x)',
+    'sinh(x)^2', 'x^2*ln(x)', 'sin(x+cos(y))', 'asin(x)^2', 'cos(x)/(x+1)^2', 'sqrt(x)*sin(x)'])
+def test_tfire_no_means_no_trig_rule_changes_the_node(text):
+    # the zero test, integ2 and solve skip the rewriter (and its pack) on this answer
+    ID = R.need('ident')
+    e = nd(text)
+    assert not NB.tfire(e)
+    for name in ('trigsin', 'trigcos', 'zbasis', 'tlin'):
+        assert drive(ID.g_rewrite(e, name, 0, 10)) == e, name
+
+
+@pytest.mark.parametrize('text', ['tan(x)', 'sin(x)^2', 'sin(x)*cos(x)', 'x+sin(x)*cos(y)',
+                                  '(sin(x)+1)^2', '1/cos(x)'])
+def test_tfire_says_yes_where_a_trig_rule_may_fire(text):
+    assert NB.tfire(nd(text))
+
+
+@pytest.mark.parametrize('text,loaded', [
+    ('expand((x+1)^3)', False), ('diff(x^3*ln(x),x)', False), ('diff(sin(x)/x,x)', False),
+    ('integrate(x*cos(x),x)', False), ('solve(x^2=2,x)', False), ('solve(sin(2x)=cos(x),x)', False),
+    ('simplify(sin(x)^2+cos(x)^2)', True), ('diff(x^2+y^2=25,x)', True)])
+def test_only_a_rewrite_loads_the_identity_family(text, loaded):
+    seen = []
+    need = R.need
+    try:
+        R.need = lambda key: (seen.append(R.FAMILY.get(key, key)), need(key))[1]
+        assert R.go(('eval', text))[0] == 'ans'
+    finally:
+        R.need = need
+    assert ('ident' in seen) == loaded
