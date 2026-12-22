@@ -603,6 +603,9 @@ try. Names cut it up as well, but an interned name cannot move.
 No pack is dropped earlier than before and no command runs more often: `go` still has its one retry, and
 the launcher its one restart.
 
+The native suite `ui_moves` (`build/micro_smoke.py`) compares the whole session, the line being edited and
+all nodes before and after every `squeeze()` of a twelve-command session, with imports failing right after.
+
 **Measured**, plain cas32 with `setarch -R`, passing layouts of 8 (a restart counts as a failure), before ->
 after. Native runs, not hardware evidence. The rows not listed passed 8 of 8 before; those run so far still do.
 
