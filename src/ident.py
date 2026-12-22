@@ -1,6 +1,7 @@
-#@L 3
-# CVIDENT: identity rule sets (strings, DESIGN 9.1-9.2), one-level denesting (6.2, alg 2.2) and
-# the ln split of the zero-test basis (8.6). A set is (measure, lhs, rhs, guard, lhs, rhs,
+#@L 2
+# CVIDENT: identity rule sets (strings, DESIGN 9.1-9.2), the rewriter that applies them (9.7)
+# and the simplify command. A family of its own: a generator that rewrites calls
+# R.need('ident'), so a command without such a rewrite leaves this code in the archive. A set is (measure, lhs, rhs, guard, lhs, rhs,
 # guard, ...); rules.rset('name') compiles the tuple NAME. The measure strictly decreases at
 # every fire (tests/test_rules.py); the device never reads it. Every rewrite is an identity
 # under the branch policy of 8.3. Rule strings write every '*'. A guard is one relation or a
@@ -8,6 +9,10 @@
 # (rules.guard_ok).
 import node as K
 import alg as A
+import parse as P
+import run as R
+
+MAXPASS = 8         # rewrite passes (10.7)
 
 TC = ('count', K.TAN, K.SEC, K.CSC, K.COT)
 TAN2SINCOS = (
@@ -26,7 +31,7 @@ TRIGCOS = (('lex', TC, ('pow', K.SIN)),) + TAN2SINCOS[1:] + (
     'sin(U)^P*R', '(1-cos(U)^2)^(P/2)*R', 'P>=2,floor(P/2)=P/2',
     'sin(U)^P*R', '(1-cos(U)^2)^((P-1)/2)*sin(U)*R', 'P>=3,floor(P/2)<P/2')
 # the zero-test basis (8.6 step 2): sin, cos and sin to the power 0 or 1 only. Apply it to an
-# expanded form; lnsplit below is its ln step.
+# expanded form; rules.lnsplit is its ln step.
 ZBASIS = TRIGCOS
 # giac tlin: products and powers of sin and cos to sums of single sines and cosines, one
 # factor pair per fire (a product of sums needs expand between passes)
@@ -61,79 +66,59 @@ EXPMERGE = (
     'M^W*N^W*R', '(M*N)^W*R', 'M>0,N>0')
 
 
-def isq(n):                                                     #@L 7
-    # the integer square root of n >= 0 (Newton from above)
-    if n < 2:
-        return n
-    r = 1 << (2 * len('%x' % n))
-    while True:
-        s = (r + n // r) // 2
-        if s >= r:
-            return r
-        r = s
+def g_rewrite(root, rs, x, budget):                             #@L 2
+    # Rewrite to a fixpoint with the rule set rs (a name or rset's dict) and the focus
+    # variable x (0 or None: none) (9.7): bottom-up passes over postorder(root); a node whose
+    # child changed is rebuilt, then the first rule of its bucket fires that matches with a
+    # binding whose guard holds and whose result is a different node (a result that the
+    # constructors fold back to the node is no fire). A rule tries at most MAXALT bindings in
+    # the matcher's order. Each pass keeps only its result. Stops at a fixpoint, a repeated
+    # root or MAXPASS passes; more than budget fires in one pass is a soft failure. Yields
+    # TICK after each pass that changed the root, then the result.
+    RU = R.MODS['rules']
+    if type(rs) is str:
+        rs = RU.rset(rs)
+    if not x:
+        x = 0
+    env = [0] * P.NSLOT
+    env[P.XSLOT] = x
+    seen = [root]
+    for npass in range(MAXPASS):
+        m0 = K.NN
+        new = {}
+        fired = 0
+        for n in A.postorder(root):
+            m = A.rebuild(n, new)
+            for p, rhs, guard in rs.get(K.N[m][0], rs[RU.VIEW]):
+                r = m
+                k = 0
+                while r == m and k < RU.MAXALT and R.MODS['rulesb'].match(p, m, env, x, k):
+                    ok = RU.guard_ok(guard, env)
+                    if type(ok) is tuple:       # constant and near 0: the exact test (L2)
+                        ok = R.MODS['norm'].normal(ok[2]) == K.ZERO and (
+                            ok[1] == K.EQ or ok[1] == K.LE)
+                    if ok:
+                        r = P.inst(P.tcode(rhs), env)
+                    env = [0] * P.NSLOT
+                    env[P.XSLOT] = x
+                    k += 1
+                if r != m:
+                    m = r
+                    fired += 1
+                    break
+            if m != n:
+                new[n] = m
+        if fired > budget:
+            raise K.CasSoft('Too many rewrites')
+        r = K.keep(m0, new.get(root, root))         # drop this pass's garbage
+        if r == root or r in seen:                  # a fixpoint or a cycle
+            break
+        seen.append(r)
+        root = r
+        yield R.TICK                                # let the driver poll [clear]
+    yield root
 
 
-def denest(e):                                                  #@L 3
-    # e with every power sqrt(p+q*sqrt(r))^k (k odd; p > 0 and q rational, r an integer)
-    # denested when p^2-q^2*r = s^2 with s rational (alg 2.2, giac is_sqrtxy):
-    # sqrt(p+q*sqrt(r)) = sqrt((p+s)/2)+sign(q)*sqrt((p-s)/2). The rest is rebuilt unchanged.
-    N = K.N
-    new = {}
-    for n in A.postorder(e):
-        m = A.rebuild(n, new)
-        t = N[m]
-        if t[0] == K.MUL:
-            ps = []
-            ch = 0
-            for j in range(2, len(t), 2):
-                b = N[t[j]]
-                k = N[t[j + 1]]
-                if k[0] == K.NUM and not k[2] and k[3] == 2 and b[0] == K.ADD and len(b) == 4:
-                    p = N[b[1]]
-                    q = N[b[3]]
-                    w = N[b[2]]
-                    if p[0] == K.NUM and not p[2] and p[1] > 0 and q[0] == K.NUM and \
-                            not q[2] and w[0] == K.MUL and len(w) == 4 and w[1] == K.ONE and \
-                            w[3] == K.HALF and N[w[2]][0] == K.NUM:
-                        v = p[3] * q[3]                 # p = a/v, q*sqrt(r) = sqrt(c)/v
-                        a = p[1] * q[3]
-                        c = q[1] * q[1] * N[w[2]][1] * p[3] * p[3]
-                        u = a * a - c
-                        s = isq(u) if u > 0 else -1
-                        if s >= 0 and s * s == u:
-                            r = K.add_([K.mul_(K.ONE, [(K.num(a + s, 0, 2 * v), K.HALF)]),
-                                        K.mul_(K.ONE if q[1] > 0 else K.MONE,
-                                               [(K.num(a - s, 0, 2 * v), K.HALF)])])
-                            ps.append((r, K.num(k[1])))
-                            ch = 1
-                            continue
-                ps.append((t[j], t[j + 1]))
-            if ch:
-                m = K.mul_(t[1], ps)
-        if m != n:
-            new[n] = m
-    return new.get(e, e)
-
-
-def lnsplit(e):                                                 #@L 3
-    # e with every ln(n), n > 1 an integer with two or more prime factors, written as the sum
-    # of a*ln(p) over its factorization (8.6 step 2: ln of a positive rational becomes a sum
-    # of logarithms of primes; fn_ already splits quotients and perfect powers)
-    N = K.N
-    new = {}
-    for n in A.postorder(e):
-        m = A.rebuild(n, new)
-        t = N[m]
-        if t[0] == K.LN:
-            a = N[t[1]]
-            if a[0] == K.NUM and not a[2] and a[3] == 1 and a[1] > 1:
-                f = K.ifac(a[1])
-                if len(f) > 2:
-                    ts = []
-                    for j in range(0, len(f), 2):
-                        ts.append(K.mul_(K.num(f[j + 1]),
-                                         [(K.fn_(K.LN, K.num(f[j])), K.ONE)]))
-                    m = K.add_(ts)
-        if m != n:
-            new[n] = m
-    return new.get(e, e)
+def g_simplify(args, ctx):                                      #@L 2
+    r = yield R.MODS['normb'].g_simp(args[0], 1)
+    yield r

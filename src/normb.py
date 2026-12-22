@@ -49,12 +49,12 @@ def g_iszero(e):                                                #@L 2
     else:
         try:
             r = R.MODS['norm'].normal(e, 1)
-            r = R.MODS['ident'].lnsplit(r) if r != K.ZERO else K.ZERO
+            r = R.MODS['rules'].lnsplit(r) if r != K.ZERO else K.ZERO
         except K.CasError:
             r = e
         if r != K.ZERO:
-            if R.MODS['normc'].kinds(r) & 1:
-                x = yield R.MODS['rules'].g_rewrite(r, 'zbasis', 0, BUD)
+            if R.MODS['normc'].kinds(r) & 1 and tfire(r):   # else no rule of the set can fire
+                x = yield R.need('ident').g_rewrite(r, 'zbasis', 0, BUD)
                 if x is not None:
                     r = x
             r = R.MODS['norm'].normal(r)
@@ -132,7 +132,7 @@ def g_one(e, full):                                             #@L 2
         r = None
         if 1 < k < 7 and (f & 1 if k < 5 else full):
             # no rule of the trig sets can fire (tfire): what is left is their normal passes
-            r = (None if k == 3 else e) if k < 5 and not tw else                 (yield R.MODS['rules'].g_rewrite(e, RS[k], 0, BUD))
+            r = (None if k == 3 else e) if k < 5 and not tw else                 (yield R.need('ident').g_rewrite(e, RS[k], 0, BUD))
             for i in range(2 if k == 4 else 0):             # tlin: expand between passes
                 if r is not None:
                     try:
@@ -140,7 +140,7 @@ def g_one(e, full):                                             #@L 2
                     except (K.CasSoft, K.CasError):
                         pass
                     if tw:
-                        r = yield R.MODS['rules'].g_rewrite(r, RS[k], 0, BUD)
+                        r = yield R.need('ident').g_rewrite(r, RS[k], 0, BUD)
         cs = [r]
         try:
             if k == 0:
@@ -160,7 +160,7 @@ def g_one(e, full):                                             #@L 2
             elif r is not None and k < 4:
                 cs.append(R.MODS['norm'].normal(r))
             elif k == 7 and full:
-                cs = [R.MODS['ident'].denest(e)]
+                cs = [R.need('identb').denest(e)]
             elif k == 8 and full:                           # D = a+b*sqrt(n): times a-b*sqrt(n)
                 r = R.MODS['norm'].normal(e)
                 x = R.MODS['normc'].dden(r)

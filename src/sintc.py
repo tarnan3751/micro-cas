@@ -100,7 +100,7 @@ def g_trig(v, x, out, work):                                    #@L 2
     if t[0] == K.MUL:
         for j in range(2, len(t), 2):
             if K.N[t[j]][0] in (K.SIN, K.COS):
-                rw = yield R.scoped(R.MODS['rules'].g_rewrite(v, 'tlin', x, 48))
+                rw = yield R.scoped(R.need('ident').g_rewrite(v, 'tlin', x, 48))
                 if rw is not None and rw != v:
                     rw = NO.normal(rw, 1)
                     if K.N[rw][0] == K.ADD:

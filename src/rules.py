@@ -1,8 +1,9 @@
 #@L 3
-# CVRULE: the rule-set compiler and cache, guards, the matcher's wildcard check and the
-# rewriter (DESIGN 9.2-9.7): part a of the CVRULE family; the matcher is part b, reached as
-# R.MODS['rulesb'] (4.3). Compiled sets live in K.RULECACHE, which K.keep treats as roots
-# and K.reset clears with the command.
+# CVRULE: the rule-set compiler and cache, guards, the matcher's wildcard check (DESIGN
+# 9.2-9.6) and the ln split of the zero test (8.6): part a of the CVRULE family; the matcher is
+# part b, reached as R.MODS['rulesb'] (4.3); the rewriter lives with the identities (ident).
+# Compiled sets live in K.RULECACHE, which K.keep treats as roots and K.reset clears with the
+# command.
 import node as K
 import alg as A
 import parse as P
@@ -10,7 +11,6 @@ import run as R
 
 VIEW = -1           # the bucket of view-aware rules (ADD, MUL or wildcard heads, 9.4)
 NEAR = 2            # guard_ok: a constant difference too close to 0 to decide numerically
-MAXPASS = 8         # rewrite passes (10.7)
 MAXALT = 6          # bindings a rule tries when its guard fails (3 pairs: 3*2 orders)
 WHERE = {'itab': 'itab'}    # rule set name -> module key; any other set lives in ident
 SA = 3              # the slots A, B, C that the binders L and Q write (parse.WSLOT)
@@ -128,53 +128,34 @@ def check(c, s, env, x, trail):                                 #@L 4
     return True
 
 
-def g_rewrite(root, rs, x, budget):                             #@L 2
-    # Rewrite to a fixpoint with the rule set rs (a name or rset's dict) and the focus
-    # variable x (0 or None: none) (9.7): bottom-up passes over postorder(root); a node whose
-    # child changed is rebuilt, then the first rule of its bucket fires that matches with a
-    # binding whose guard holds and whose result is a different node (a result that the
-    # constructors fold back to the node is no fire). A rule tries at most MAXALT bindings in
-    # the matcher's order. Each pass keeps only its result. Stops at a fixpoint, a repeated
-    # root or MAXPASS passes; more than budget fires in one pass is a soft failure. Yields
-    # TICK after each pass that changed the root, then the result.
-    if type(rs) is str:
-        rs = rset(rs)
-    if not x:
-        x = 0
-    env = [0] * P.NSLOT
-    env[P.XSLOT] = x
-    seen = [root]
-    for npass in range(MAXPASS):
-        m0 = K.NN
-        new = {}
-        fired = 0
-        for n in A.postorder(root):
-            m = A.rebuild(n, new)
-            for p, rhs, guard in rs.get(K.N[m][0], rs[VIEW]):
-                r = m
-                k = 0
-                while r == m and k < MAXALT and R.MODS['rulesb'].match(p, m, env, x, k):
-                    ok = guard_ok(guard, env)
-                    if type(ok) is tuple:       # constant and near 0: the exact test (L2)
-                        ok = R.MODS['norm'].normal(ok[2]) == K.ZERO and (
-                            ok[1] == K.EQ or ok[1] == K.LE)
-                    if ok:
-                        r = P.inst(P.tcode(rhs), env)
-                    env = [0] * P.NSLOT
-                    env[P.XSLOT] = x
-                    k += 1
-                if r != m:
-                    m = r
-                    fired += 1
-                    break
-            if m != n:
-                new[n] = m
-        if fired > budget:
-            raise K.CasSoft('Too many rewrites')
-        r = K.keep(m0, new.get(root, root))         # drop this pass's garbage
-        if r == root or r in seen:                  # a fixpoint or a cycle
-            break
-        seen.append(r)
-        root = r
-        yield R.TICK                                # let the driver poll [clear]
-    yield root
+def lnsplit(e):                                                 #@L 3
+    # e with every ln(n), n > 1 an integer with two or more prime factors, written as the sum
+    # of a*ln(p) over its factorization (8.6 step 2: ln of a positive rational becomes a sum
+    # of logarithms of primes; fn_ already splits quotients and perfect powers)
+    N = K.N
+    new = {}
+    for n in A.postorder(e):
+        m = A.rebuild(n, new)
+        t = N[m]
+        if t[0] == K.LN:
+            a = N[t[1]]
+            if a[0] == K.NUM and not a[2] and a[3] == 1 and a[1] > 1:
+                f = K.ifac(a[1])
+                if len(f) > 2:
+                    ts = []
+                    for j in range(0, len(f), 2):
+                        ts.append(K.mul_(K.num(f[j + 1]),
+                                         [(K.fn_(K.LN, K.num(f[j])), K.ONE)]))
+                    m = K.add_(ts)
+        if m != n:
+            new[n] = m
+    return new.get(e, e)
+
+
+def hasadd(e):                                                  #@L 6
+    # does e hold a sum? identb.denest changes only a root of one, so without a sum its caller
+    # leaves that pack in the archive
+    for n in A.postorder(e):
+        if K.N[n][0] == K.ADD:
+            return True
+    return False

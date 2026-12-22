@@ -30,7 +30,7 @@ def g_form(code, ctx):                                          #@L 2
         mark = K.NN
         candidate = None
         if name == 'simplified':
-            candidate = yield R.MODS['norm'].g_simplify([f], ctx)
+            candidate = yield R.MODS['normb'].g_simp(f, 1)
         elif name == 'one fraction':
             candidate = yield R.MODS['norm'].g_together([f], ctx)
         elif name == 'factored':

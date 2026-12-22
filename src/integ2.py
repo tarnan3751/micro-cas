@@ -152,8 +152,8 @@ def g_trig(f, x, depth=0):                                      #@L 2
                     integrals.append(template(s, x, lin[0], base[1], u=integrals[n - 2], v=pairs[0], w=K.num(n)))
                 yield (K.mul_(coef, [(integrals[-1], K.ONE)]), K.ZERO)
                 return
-    if depth < 3:
-        expanded = yield R.MODS['rules'].g_rewrite(f, 'tlin', x, 48)
+    if depth < 3 and R.MODS['normb'].tfire(f):      # else tlin changes nothing
+        expanded = yield R.need('ident').g_rewrite(f, 'tlin', x, 48)
         if expanded is not None and expanded != f:
             expanded = R.MODS['norm'].normal(expanded, 1)
             r = yield R.MODS['int'].g_int(expanded, x, depth + 1)

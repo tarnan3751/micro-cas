@@ -118,7 +118,7 @@ CASK1, compiles to 22,121 bytes with the pinned v1.12 compiler. These are the
 | core | CASK1 (node, alg), CASK2 (parse, run) | loaded with the engine; unloaded only by the soft restart (below) |
 | soft | CASIN (input parsing, `run.start`), CASPR (printer) | unloaded first when memory runs short |
 | aux | CASAX (alg helpers), CASBIG (giant powers), CASNF (the numeric evaluator's function tables) | computation code that never reaches the loader; unloaded last |
-| family | CASALG, CASFAC, CASSOL, CASINQ, CASINT, CASIN2, CASIN2B, CASIN3, CASIN3B, CASLIM, CASDEF, CASSUM, CASODE, CASODE2, CASMNU | one loader family each |
+| family | CASALG, CASIDN (the identity rewriter), CASFAC, CASSOL, CASINQ, CASINT, CASIN2, CASIN2B, CASIN3, CASIN3B, CASLIM, CASDEF, CASSUM, CASODE, CASODE2, CASMNU | one loader family each |
 
 `build/packs.py` merges modules, places functions away from their home pack, renames the
 few colliding names, and rejects anything it cannot prove: dynamic dispatch to a renamed or

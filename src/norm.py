@@ -177,11 +177,6 @@ def g_together(args, ctx):                                      #@L 2
     yield args[0] if NC.isser(args[0]) else NC.dfac(normal(args[0]))
 
 
-def g_simplify(args, ctx):                                      #@L 2
-    r = yield R.MODS['normb'].g_simp(args[0], 1)
-    yield r
-
-
 def g_autosimp(e):                                              #@L 2
     # the default result path (8.7), called by g_eval
     r = yield R.MODS['normb'].g_simp(e, 0)

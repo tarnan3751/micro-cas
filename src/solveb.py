@@ -85,8 +85,8 @@ def g_poly(cs):                                                 #@L 2
             out.append(s if e == 1 or g == 0 else K.mul_(K.ONE, [(s, K.num(1, 0, e))]))
         elif g != -1:
             q = K.mul_(K.ONE, [(s, K.num(1, 0, e))])
-            if e == 2:
-                q = R.MODS['ident'].denest(q)
+            if e == 2 and R.MODS['rules'].hasadd(q):    # else denest changes nothing
+                q = R.need('identb').denest(q)
             out.append(K.neg_(q))
             out.append(q)
     yield out
@@ -204,9 +204,9 @@ def g_fac(G, ks, x, dep, md):                                   #@L 2
             yield v
             return
     g = FA.mkpoly(G, ks, 1)
-    if trig and not md & 2:         # sin, cos and tan powers of one argument: one kernel
+    if trig and not md & 2 and R.MODS['normb'].tfire(g):         # sin, cos and tan powers of one argument: one kernel
         for nm in ('trigcos', 'trigsin'):
-            h = yield R.MODS['rules'].g_rewrite(g, nm, 0, 64)
+            h = yield R.need('ident').g_rewrite(g, nm, 0, 64)
             if h is not None and h != g:
                 v = yield R.scoped(SO.g_eq(h, x, dep + 1, md | 2))
                 if v is not None:

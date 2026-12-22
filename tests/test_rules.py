@@ -1,5 +1,5 @@
-"""The rule engine (DESIGN 9, task T1.9): rules.py (rset, guard_ok, check, g_rewrite),
-rulesb.py (match, view) and ident.py (the identity sets, denest, lnsplit).
+"""The rule engine (DESIGN 9, task T1.9): rules.py (rset, guard_ok, check, lnsplit),
+rulesb.py (match, view), ident.py (the identity sets, g_rewrite) and identb.py (denest).
 
 - matcher cases, the AC backtrack of 9.5, constraints, binders, coefficient wildcards, the
   solution index (alt), caps;
@@ -54,6 +54,7 @@ def _import_rules():
 RU = _import_rules()
 import rulesb as RB                                     # noqa: E402
 import ident as ID                                      # noqa: E402
+import identb as IB                                     # noqa: E402
 
 TICK = ['tick']
 X = 'x'
@@ -185,6 +186,7 @@ STUB = types.SimpleNamespace(
 def stub_run(monkeypatch):
     monkeypatch.setattr(RU, 'R', STUB)
     monkeypatch.setattr(RB, 'R', STUB)
+    monkeypatch.setattr(ID, 'R', STUB)
     w = dict(RU.WHERE)
     for k in TESTKEYS:
         w[k] = 'test'
@@ -283,7 +285,7 @@ def drive(g, soft=False):
 
 
 def rewrite(e, rs, x=None, budget=1000, soft=True):
-    return drive(RU.g_rewrite(e, rs, sx() if x is None else x, budget), soft)
+    return drive(ID.g_rewrite(e, rs, sx() if x is None else x, budget), soft)
 
 
 def apply1(e, name, x=None):
@@ -1053,14 +1055,14 @@ def test_rewrite_stops_on_a_cycle():
 
 def test_rewrite_stops_after_maxpass():
     r = rewrite(ex('sin(x)'), 'grow')
-    assert r == ex('sin(x+%d)' % RU.MAXPASS) and TICKS[0] == RU.MAXPASS
+    assert r == ex('sin(x+%d)' % ID.MAXPASS) and TICKS[0] == RU.MAXPASS
 
 
 def test_rewrite_budget_is_a_soft_failure():
     e = ex('tan(x)+tan(y)+tan(z)')
     with pytest.raises(K.CasSoft):
         rewrite(e, 'tan2sincos', budget=2)
-    assert drive(RU.g_rewrite(e, 'tan2sincos', sx(), 2)) is None
+    assert drive(ID.g_rewrite(e, 'tan2sincos', sx(), 2)) is None
     assert rewrite(e, 'tan2sincos', budget=3) == ex('sin(x)/cos(x)+sin(y)/cos(y)+sin(z)/cos(z)')
 
 
@@ -1085,7 +1087,7 @@ def test_rewrite_compiles_a_set_inside_a_region():
 
 def test_rewrite_first_rule_in_file_order_fires():
     def rw(s):
-        return drive(RU.g_rewrite(ex(s), 'order', 0, 10))
+        return drive(ID.g_rewrite(ex(s), 'order', 0, 10))
     assert rw('y^2') == ex('ln(y)')                 # U^2*R wins over the later U^P*R
     assert rw('y^3') == ex('tan(y)')                # U^2*R fails: U^P*R, then cos(U)
     assert rw('sin(y)') == ex('tan(2*y)')           # sin(U), then cos(U) in the next pass
@@ -1117,7 +1119,7 @@ def test_rewrite_near_guards_take_the_exact_test():
 
 def test_rewrite_undefined_guard_misses_and_undefined_rhs_is_soft():
     assert rewrite(ex('sin(x)'), 'undef') == ex('sin(x)')
-    assert drive(RU.g_rewrite(ex('sin(x)'), 'badrhs', sx(), 10)) is None
+    assert drive(ID.g_rewrite(ex('sin(x)'), 'badrhs', sx(), 10)) is None
     with pytest.raises(K.CasSoft):
         rewrite(ex('sin(x)'), 'badrhs')
 
@@ -1125,7 +1127,7 @@ def test_rewrite_undefined_guard_misses_and_undefined_rhs_is_soft():
 def test_rewrite_accepts_a_compiled_set_and_no_focus_variable():
     rs = RU.rset('pyth')
     for x in (None, 0):
-        assert drive(RU.g_rewrite(ex('2*sin(y)^2+2*cos(y)^2+x'), rs, x, 10)) == ex('x+2')
+        assert drive(ID.g_rewrite(ex('2*sin(y)^2+2*cos(y)^2+x'), rs, x, 10)) == ex('x+2')
 
 
 def test_apply_integral_table_heads_and_guards():
@@ -1499,7 +1501,7 @@ def test_coverage_report():
 ])
 def test_denest(s, want):
     e = ex(s)
-    r = ID.denest(e)
+    r = IB.denest(e)
     assert r == ex(want)
     assert agree(e, r) >= 1
 
@@ -1513,7 +1515,7 @@ def test_denest_random_squares():
         # (a*sqrt(p) + b*sqrt(q))^2 = a^2 p + b^2 q + 2ab sqrt(pq)
         s = 'sqrt(%s+%s*sqrt(%d))' % (a ** 2 * p + b ** 2 * q, 2 * a * b, p * q)
         e = ex(s)
-        r = ID.denest(e)
+        r = IB.denest(e)
         assert r == ex('%s*sqrt(%d)+%s*sqrt(%d)' % (a, p, b, q)), s
         assert agree(e, r) >= 1
 
@@ -1530,17 +1532,17 @@ def test_denest_random_squares():
 ])
 def test_lnsplit(s, want):
     e = ex(s)
-    r = ID.lnsplit(e)
+    r = RU.lnsplit(e)
     assert r == ex(want)
     assert agree(e, r) >= 1
 
 
 def test_lnsplit_leaves_floats_and_big_cofactors():
     e = K.fn_(K.LN, K.flt(1.5))
-    assert ID.lnsplit(e) == e
+    assert RU.lnsplit(e) == e
     big = 1000003 * 1000033                         # both prime, above the trial bound
     e = K.fn_(K.LN, K.num(2 * big))
-    r = ID.lnsplit(e)
+    r = RU.lnsplit(e)
     assert r == K.add_([K.fn_(K.LN, K.TWO), K.fn_(K.LN, K.num(big))])
 
 
@@ -1583,7 +1585,7 @@ def test_rewrite_reaches_a_sound_fixpoint_on_generated_inputs(name):
     for e in gen_subjects(zlib.crc32(name.encode()), 25):
         m0 = K.NN
         r = rewrite(e, name)
-        assert TICKS[0] < RU.MAXPASS, (name, K.N[e])
+        assert TICKS[0] < ID.MAXPASS, (name, K.N[e])
         assert rewrite(r, name) == r                # a fixpoint
         assert not (measure(m, r) > measure(m, e)), (name, K.N[e], K.N[r])
         agree(e, r, pol)
@@ -1614,9 +1616,9 @@ def test_depth_does_not_grow_with_nesting(evodepth, kind):
         K.reset()
         e = build(n)
         if kind == 'denest':
-            return ID.denest(e)
+            return IB.denest(e)
         if kind == 'lnsplit':
-            return ID.lnsplit(e)
+            return RU.lnsplit(e)
         name = {'tan': 'tan2sincos', 'cos2': 'trigsin', 'sum': 'pyth'}[kind]
         return rewrite(e, name)
     depths = []

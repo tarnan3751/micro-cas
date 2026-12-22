@@ -246,10 +246,10 @@ written as parts (§4.3).
 | `run.py` | `CVRUN` | R | `R` | `go` (runner + trampoline), loader/evictor, command registry, session store (Ans, history, VARS, FUNCS), settings, result records | 300 | 7 | T1 |
 | `draw.py` | `CVDRAW` | R | `D` | Layout boxes, display list, renderer, the palette, glyph strokes | 350 | 8 | UI |
 | `ui.py` | `CVUI` | R | `U` | Key handling, modifier state, editor, history view, hero, status | 400 | 9 | UI |
-| `rules.py` | `CVRULE` | L | `RU` | Rule-set compiler and cache, matcher, `rebuild`, `g_rewrite`, guards | 250 (2 parts) | 6 | T1 |
+| `rules.py` | `CVRULE` | L | `RU` | Rule-set compiler and cache, matcher, guards, the ln split of the zero test | 250 (2 parts) | 6 | T1 |
 | `poly.py` | `CVPOLY` | L | `PO` | Dense Z[x] lists, division, PRS gcd, Yun, Bezout, rational roots, Gauss-Jordan over Q, sparse multivariate dicts | 350 (3 parts) | 8 | T1 |
 | `norm.py` | `CVNORM` | L | `NO` | `expand`, `normal`/`together`, `iszero`, `g_simplify` candidates, answer polish | 300 (2 parts) | 7 | T1 |
-| `ident.py` | `CVIDENT` | L | `ID` | Identity rule sets (strings), one-level denesting | 120 | 3 | T1 |
+| `ident.py` | `CVIDENT` | L | `ID` | Identity rule sets (strings) and their rewriter `g_rewrite`, `g_simplify`; `identb`: one-level denesting, implicit differentiation. A family of its own | 120 (2 parts) | 3 | T1 |
 | `factor.py` | `CVFACT` | L | `FA` | Factor pipeline, integer factoring, numeric real roots | 280 (2 parts) | 6 | T1 |
 | `solve.py` | `CVSOLVE` | L | `SO` | Solve worklist, inverse table, linear systems | 330 (3 parts) | 7 | T1 |
 | `forms.py` | `CVFORM` | L | `FO` | F4 forms: orders, offer predicates, dedupe | 150 | 3 | UI |
@@ -313,7 +313,7 @@ the compile peak at the size of one part, because each part compiles on its own.
 
 | logical module (lines) | parts | families |
 |---|---|---|
-| CVRULE (250) | `rules`: compiler, cache, `guard_ok`, `rebuild`, `g_rewrite`; `rulesb`: `match`, `check`, `view` | one |
+| CVRULE (250) | `rules`: compiler, cache, `guard_ok`, `lnsplit`; `rulesb`: `match`, `check`, `view` | one |
 | CVPOLY (350) | `poly`: dense Z[x] arithmetic, division, PRS gcd, Yun; `polyb`: Bezout, rational roots, Gauss-Jordan over Q; `polyc`: sparse multivariate dicts | one |
 | CVNORM (300) | `norm`: `expand`, `normal`, `together`, Kronecker gcd; `normb`: `g_iszero`, simplify candidates, `g_autosimp`, `g_polish` | one |
 | CVFACT (515 implemented) | `factor`: command and node/polynomial conversion (131); `factorb`: univariate factoring and Kronecker (121); `factorc`: multivariate recombination and product check (129); `factord`: integer factoring, binomial shapes and numeric real roots (134) | one, four parts |
@@ -1967,7 +1967,7 @@ def match(p, s, env, x):                                        #@L 3
 `inst(tcode(rhs), env)` (L4) with the bound slot list. `x` and the `L`/`Q` coefficient slots are
 already in `env`.
 
-### 9.7 Rewriter (`RU.g_rewrite`, L2 generator) and termination
+### 9.7 Rewriter (`ID.g_rewrite`, L2 generator) and termination
 
 The rewriter makes bottom-up passes. Each pass visits `postorder(root)`, rebuilds a node if a child
 changed (`rebuild`, L4), and fires the first matching rule of the node's (view-aware) bucket. It is

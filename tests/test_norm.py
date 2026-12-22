@@ -257,7 +257,7 @@ def numden(e):
 
 def test_api():
     for f in ('normal', 'pmul', 'ppow', 'g_expand', 'g_together',
-              'g_simplify', 'g_autosimp', 'MAXTERMS', 'KRONMAX', 'GAVEUP'):
+              'g_autosimp', 'MAXTERMS', 'KRONMAX', 'GAVEUP'):
         assert hasattr(NO, f), f
     for f in ('g_iszero', 'g_simp', 'g_one', 'SIMPBUG', 'YES'):
         assert hasattr(NB, f), f
@@ -265,7 +265,8 @@ def test_api():
     assert NO.MAXTERMS == 400 and NO.KRONMAX == 64
     for name in ('simplify', 'expand', 'together'):          # the registry reaches them
         ent = R.CMDS[name]
-        assert ent[0] == 'norm' and hasattr(NO, ent[1])
+        key = 'ident' if name == 'simplify' else 'norm'     # its rewriter's family
+        assert ent[0] == key and hasattr(R.need(key), ent[1])
     assert R.PARTS['norm'][:3] == ('norm', 'normb', 'normc')
 
 
@@ -561,6 +562,7 @@ def test_normal_kronecker_cap_three_variables_of_degree_20(monkeypatch):
 def test_near_guards_with_the_real_normal(monkeypatch):
     # 9.2/9.7: a guard whose constant difference is exactly 0 is settled by normal
     RU = R.MODS['rules']
+    ID = R.need('ident')
     sets = types.SimpleNamespace(
         NEARZ=(('size',), 'sin(U)', 'cos(U)', '(1+sqrt(2))^2=3+2*sqrt(2)'),
         NEARLE=(('size',), 'sin(U)', 'cos(U)', '(sqrt(2)+sqrt(3))^2<=5+2*sqrt(6)'),
@@ -571,9 +573,9 @@ def test_near_guards_with_the_real_normal(monkeypatch):
     monkeypatch.setattr(RU, 'WHERE', w)
     x = K.sym('x')
     s = K.fn_(K.SIN, x)
-    assert drive(RU.g_rewrite(s, 'nearz', 0, 10)) == K.fn_(K.COS, x)
-    assert drive(RU.g_rewrite(s, 'nearle', 0, 10)) == K.fn_(K.COS, x)
-    assert drive(RU.g_rewrite(s, 'nearnz', 0, 10)) == s
+    assert drive(ID.g_rewrite(s, 'nearz', 0, 10)) == K.fn_(K.COS, x)
+    assert drive(ID.g_rewrite(s, 'nearle', 0, 10)) == K.fn_(K.COS, x)
+    assert drive(ID.g_rewrite(s, 'nearnz', 0, 10)) == s
 
 
 def test_normal_gives_up_and_says_so():

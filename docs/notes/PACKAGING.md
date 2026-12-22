@@ -33,7 +33,7 @@ caps a pack's bytecode at 60,000 bytes (one TI variable).
 | core | CASK1 (node, alg), CASK2 (parse, run) | with the engine (first ENTER or a menu) | never |
 | soft | CASIN (input parsing, `run.start`), CASPR (printer) | on first use | first, when memory runs short |
 | aux | CASAX (alg helpers that never reach the loader), CASBIG (`nodeb`: powers too large to fold) | on first use | last |
-| family | CASALG, CASVEC, CASFAC, CASSOL, CASINQ, CASINT, CASIN2, CASIN2B, CASIN2C, CASIN2D, CASIN3, CASIN3B, CASLIM, CASDEF, CASSUM, CASODE, CASODE2, CASNUM ([EVERYDAY.md](EVERYDAY.md)), CASMNU, and for step-by-step working ([STEPS.md](STEPS.md)) CASSTD, CASSTI, CASSTB, CASSTC, CASSTF, CASSTA, CASSTV | by `run.need` | LRU, only when a load needs memory |
+| family | CASALG, CASIDN, CASVEC, CASFAC, CASSOL, CASINQ, CASINT, CASIN2, CASIN2B, CASIN2C, CASIN2D, CASIN3, CASIN3B, CASLIM, CASDEF, CASSUM, CASODE, CASODE2, CASNUM ([EVERYDAY.md](EVERYDAY.md)), CASMNU, and for step-by-step working ([STEPS.md](STEPS.md)) CASSTD, CASSTI, CASSTB, CASSTC, CASSTF, CASSTA, CASSTV | by `run.need` | LRU, only when a load needs memory |
 
 Each loader family (`PARTS`) is exactly one pack, so a family costs one archive
 import. Soft, view and aux packs hold no state that a reload would lose, and

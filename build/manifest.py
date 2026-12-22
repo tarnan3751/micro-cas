@@ -47,7 +47,8 @@ MODULES = (
     ('norm',      'CVNORM',    'L',   150,       5),
     ('normc',     'CVNORMC',   'L',   175,       5),
     ('normb',     'CVNORMB',   'L',   150,       5),
-    ('ident',     'CVIDENT',   'L',   80,        5),
+    ('ident',     'CVIDENT',   'L',   80,        5),   # the identity sets and their rewriter
+    ('identb',    'CVIDNTB',   'L',   90,        4),   # denesting, implicit differentiation: were in ident and diff
     ('factor',    'CVFACT',    'L',   145,       4),
     ('factorb',   'CVFACTB',   'L',   141,       3),
     ('factorc',   'CVFACTC',   'L',   139,       3),
@@ -128,8 +129,8 @@ KEYS = {
 # exactly one pack (PACKS below), so a family costs one archive import. A lazy module in no tuple
 # here is a one-part family.
 PARTS = {
-    'norm': ('norm', 'normb', 'normc', 'poly', 'polyb', 'polyc', 'rules', 'rulesb', 'ident',
-             'diff'),
+    'norm': ('norm', 'normb', 'normc', 'poly', 'polyb', 'polyc', 'rules', 'rulesb', 'diff'),
+    'ident': ('ident', 'identb'),   # the identity rewriter: need('ident') where a rule may fire
     'fact': ('fact', 'factb', 'factc', 'factd', 'form'),
     'solve': ('solve', 'solveb', 'solved', 'solvee'),
     'ineq': ('ineq', 'range'),
@@ -213,8 +214,11 @@ PACKS = (
                'draw.MFNT', 'draw.mlayout', 'draw.mflat', 'draw.mcall', 'draw.mname', 'draw.mstop', 'draw.mlex',
                'draw.mparse', 'draw.mpush', 'draw.mshut', 'draw.mreduce', 'draw.mbox', 'draw.tleaf',
                'draw.mplace', 'draw.mmark', 'draw.mrender'), 'view'),
-    ('CASALG', ('poly', 'polyb', 'polyc', 'rules', 'rulesb', 'ident', 'norm', 'normb', 'normc',
-                'diff'), 'family'),
+    ('CASALG', ('poly', 'polyb', 'polyc', 'rules', 'rulesb', 'norm', 'normb', 'normc', 'diff'),
+     'family'),
+    # The identity sets, their rewriter, denesting and implicit differentiation: 1 of the 20
+    # typical commands (simplify) calls them, so the others leave them in the archive.
+    ('CASIDN', ('ident', 'identb'), 'family'),
     ('CASVEC', ('grad',), 'family'),    # no DEPS: list arithmetic loads this pack alone
     ('CASFAC', ('factor', 'factorb', 'factorc', 'factord', 'forms'), 'family'),
     ('CASSOL', ('solve', 'solveb', 'solved', 'solvee'), 'family'),

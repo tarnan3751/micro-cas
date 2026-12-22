@@ -850,8 +850,8 @@ def test_preload_and_rule_sets(env):
     j = [k for k in range(len(env.log)) if env.log[k][0] == 'simplify'][0]
     assert i < j                                   # compiled at start, before the trampoline
     pinned = env.log[j][3]
-    assert pinned == ['norm']                      # poly, rules and ident are parts of norm
-    assert R.LOADED == ['norm']
+    assert pinned == ['norm', 'ident']             # poly and rules are parts of norm
+    assert R.LOADED == ['norm', 'ident']
     del env.log[:]
     ev('integrate(x,x,0,1)')
     assert 'def' in R.LOADED and 'int' not in R.LOADED
@@ -1228,15 +1228,15 @@ def test_memoryerror_injection(env, where):
 
 
 def test_out_of_memory_is_retried_once_without_stale_families(env):
-    ev('simplify(x)')                              # an earlier command leaves norm loaded
-    assert R.LOADED == ['norm']
+    ev('simplify(x)')                              # an earlier command leaves two families loaded
+    assert R.LOADED == ['norm', 'ident']
     box, orig = counted(K, 'mk')
     box[1] = 1                                     # the first mk of the next command fails
     try:
         r = R.go(('eval', '2+3'))
     finally:
         setattr(K, 'mk', orig)
-    assert r[:2] == ('ans', '5') and box[0] > 1    # evicted norm and ran the command again
+    assert r[:2] == ('ans', '5') and box[0] > 1    # evicted them and ran the command again
     assert R.LOADED == []
     box, orig = counted(K, 'mk')
     box[1] = 1                                     # nothing stale now: a plain Out of memory
