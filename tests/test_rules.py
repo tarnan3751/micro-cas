@@ -1055,7 +1055,7 @@ def test_rewrite_stops_on_a_cycle():
 
 def test_rewrite_stops_after_maxpass():
     r = rewrite(ex('sin(x)'), 'grow')
-    assert r == ex('sin(x+%d)' % ID.MAXPASS) and TICKS[0] == RU.MAXPASS
+    assert r == ex('sin(x+%d)' % ID.MAXPASS) and TICKS[0] == ID.MAXPASS
 
 
 def test_rewrite_budget_is_a_soft_failure():
